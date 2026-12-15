@@ -54,6 +54,15 @@ input[type=range]{width:150px;accent-color:var(--pitch)}
 #msg{min-height:20px;font-size:13px;color:var(--muted);margin:0 2px 10px}
 #msg.err{color:var(--bad)}
 .hexbar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:10px 0 12px;margin-top:8px;box-shadow:0 -6px 16px rgba(0,0,0,.06)}
+.morebtn{display:none}
+@media (max-width:700px){
+  .morebtn{display:inline-flex;margin-left:auto}
+  #hexmore{display:none}
+  .hexbar .sum .lbl{display:none}
+  .hexbar .sum{flex-wrap:nowrap;align-items:center}
+  .hexbar.open #hexmore{display:block;max-height:55vh;max-height:55dvh;overflow-y:auto;overscroll-behavior:contain}
+  .hexbar{padding:8px 0 10px}
+}
 .sum{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin-bottom:8px}
 .sum strong{font-weight:500}
 .sum .over{color:var(--bad);font-weight:500}
@@ -119,7 +128,8 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
 
 <div class="hexbar">
 <div class="wrap">
-  <div class="sum"><span><strong id="used">0</strong> of 21 bytes used</span><span id="free"></span><span class="lbl">Write at 0xD1750 (SNES $1A9750)</span></div>
+  <div class="sum"><span><strong id="used">0</strong> of 21 bytes used</span><span id="free"></span><span class="lbl">Write at 0xD1750 (SNES $1A9750)</span><button id="morebtn" class="morebtn" type="button" aria-expanded="false" aria-controls="hexmore">Bytes and patch</button></div>
+  <div id="hexmore">
   <div class="cells" id="cells"></div>
   <div class="legend">
     <span style="--c:var(--muted)">Instrument, end</span><span style="--c:var(--len)">Length</span><span style="--c:var(--vol)">Volume</span><span style="--c:var(--pitch)">Pitch</span>
@@ -129,6 +139,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
   <details><summary>Load bytes</summary>
     <div class="loadrow"><input type="text" id="loadin" aria-label="Bytes to load" placeholder="E0 0D 08 46 AB B0 ..."><button id="load" type="button">Load</button><button id="reset" type="button">Restore original</button></div>
   </details>
+  </div>
 </div>
 </div>
 
@@ -394,6 +405,7 @@ $('romfile').onchange=function(){
   };
   r.readAsArrayBuffer(f);
 };
+$('morebtn').onclick=function(){var bar=document.querySelector('.hexbar'),o=bar.classList.toggle('open');this.setAttribute('aria-expanded',String(o));this.textContent=o?'Hide bytes':'Bytes and patch'};
 load(ORIGINAL);say('');
 })();
 </script>
