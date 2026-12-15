@@ -1,0 +1,300 @@
+# ALttP Flute Tune Editor and Library: Specification
+
+Version 1.0 · 2026-12-15 · Owner: Lumaga
+
+A browser tool for writing custom tunes for the flute (ocarina) sound effect in *The Legend of Zelda: A Link to the Past*, plus a community library where signed-in users share, moderate and rate tunes.
+
+| Part | Where | Status |
+|---|---|---|
+| Static editor | Repo root (`index.html`, `hex-format.html`) on GitHub Pages | Live, being tested |
+| Library server | `server/` (Flask, Postgres, Docker) for AWS | Built and tested locally, not deployed |
+
+---
+
+## 1. Scope
+
+### In scope
+- Composing a tune on a staff that fits the 21-byte flute sound slot.
+- Copying the tune as hex or as a share link, and loading a tune from hex.
+- Patching the user's own ROM in the browser.
+- Discord sign-in, submissions, moderation, 1–5 star ratings, role management.
+
+### Out of scope (for now)
+- The longer flute tune that plays when the flute is activated (SFX1 `$17` plus `$18`, two voices).
+- Using the 24 bytes of SFX2 `$3E`, either as a longer tune or as an echo voice (see §9).
+- Distributing IPS or BPS patch files.
+- Storing or transmitting ROM data of any kind.
+
+---
+
+## 2. The sound data
+
+### 2.1 Location (US ROM, no copier header)
+
+| Item | SNES address | File offset |
+|---|---|---|
+| SFX2 pointer table entry `$13` | `$1A8BF4` | `0xD0BF4`, holds `A0 23` |
+| Flute sound (SFX2 `$13`) | `$1A9750` | `0xD1750`–`0xD1764` (21 bytes) |
+| Next sound (SFX2 `$3E`), must not be overwritten | `$1A9765` | `0xD1765` |
+| SFX2 accompaniment entry for `$13` | `$1A8C60` | `0xD0C60`, holds `3E` |
+
+A ROM with a 512-byte copier header adds `0x200` to every file offset.
+
+### 2.2 Byte format
+
+| Byte | Meaning |
+|---|---|
+| `E0 0D` | Header: instrument `$0D` (ocarina). Always the first two bytes. |
+| `01`–`7F` | Length in ticks. Applies to the following notes until the next length. |
+| `01`–`7F` straight after a length | Volume. |
+| `80`–`C7` | Note. Plays at the current length and volume. |
+| `00` | End of sound. Last byte only. |
+
+**Reading rule:** a byte below `80` is a length, and if the next byte is also below `80` (and not `00`), that byte is a volume.
+
+**Pitch:** `$AB` = D5 (confirmed by ear). A note's byte is its MIDI number plus `0x61`, so the range runs from `$80` (G1) to `$C7` (F#7).
+
+**Original tune:** `E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00`
+
+### 2.3 Encoding rules (editor output)
+
+| Change from the previous note | Bytes written |
+|---|---|
+| None | 1 (`NN`) |
+| Length only | 2 (`LL NN`) |
+| Volume (length repeated) | 3 (`LL VV NN`) |
+| First note | 3 (`LL VV NN`) |
+
+The budget is 21 bytes. The header (2) and end byte (1) leave 18 bytes for notes.
+
+### 2.4 Validation (server, `tune.py`)
+
+A submitted tune is valid only if all of these hold:
+- It is 6 to 21 bytes long.
+- It starts with `E0 0D` and ends with `00`, and `00` appears nowhere else.
+- The first note has both a length and a volume before it.
+- Every length or volume byte is followed by a note in `80`–`C7`.
+- It has at least one note.
+- It contains no other command bytes (for example `F1`, `F9`, `FF`).
+
+Accepted input forms are `E0 0D ...`, `e00d...` and `0xE0,0x0D,...`. Hex is stored normalized as uppercase pairs separated by single spaces.
+
+---
+
+## 3. Editor (front end)
+
+### 3.1 Composing
+- **Staff:** a treble staff that grows with the tune.
+  - **Mouse:** click empty staff to add a note at that pitch, and drag a note up or down to change its pitch.
+  - **Touch:**
+    - **Sideways swipe:** scrolls the staff.
+    - **Tap:** selects a note, or adds one on empty staff.
+    - **Vertical drag:** changes pitch, but only on a note that is already selected.
+- **Selected-note controls:** flat and sharp (±1 semitone), octave down and up, Delete, Length input, Volume input.
+- **Length buttons:** 4, 8, 16, 24, 32, 48, 96.
+- **Volume buttons:**
+  - **Values:** 1 (Rest), 40, 70, 100.
+  - **Range:** 1–127 (`$7F`); 70 (`$46`) is the original's main volume.
+  - **Rest cost:** selecting "1 (Rest)" shows its cost: about 6 bytes in mid-tune, 3 for the rest and 3 to return to normal volume.
+- **Keyboard:**
+  - **Left and right:** select the previous or next note.
+  - **Up and down:** move the selected note a semitone, or an octave with Shift.
+  - **Delete:** removes the selected note.
+  - **Enter:** plays the selected note.
+  - **Space:** plays the whole tune.
+- **Playback:** Play and Stop use a synthesized tone at a fixed 12 ms per tick. Note lengths are correct relative to each other, but absolute speed is approximate.
+
+### 3.2 Byte bar
+- **Readout:** "N of 21 bytes used", the bytes still free (or how far over), and the hex cells colored by role (header/end, length, volume, pitch).
+- **Actions:** Copy hex, Copy link, Patch ROM…, and Load bytes (paste box with Load, Clear and Restore original).
+- **Mobile (≤ 700 px):** the bar collapses to one row with a "Bytes and patch" toggle. When open it scrolls on its own, up to 55% of the screen height.
+
+### 3.3 Share links
+- **Format:** `<page>?t=<hex without spaces>`, for example `?t=E00D0846ABB2B700`.
+- **Loading:** a valid link loads the tune on page open. An invalid link, one with no notes, or junk in it falls back to the original tune with a message.
+- **Over budget:** Copy link refuses a tune over 21 bytes.
+
+### 3.4 Patch ROM
+The file never leaves the browser.
+1. The user picks a `.sfc`, `.smc`, `.rom` or `.bin` file.
+2. **Size:** the size must be a multiple of 1 KB, optionally plus 512 bytes. Unheadered size 1–16 MB.
+3. **Header:** a size ending in 512 bytes is treated as a copier header and adds `0x200` to every offset.
+4. **Pointer check:** the pointer at `0xD0BF4` (plus header) must be `A0 23`, otherwise nothing is patched.
+5. **Write:** the tune's bytes are written at `0xD1750` (plus header).
+6. **Checksum:** recalculated at `$FFDC`, but only when the ROM is a power-of-two size and the old checksum was valid.
+7. **Download:** the result downloads as `<original name>-flute.<ext>`, and the original file is untouched.
+
+### 3.5 Documentation page
+`hex-format.html` covers the byte format, byte costs, a worked example, the pitch table, ROM locations, and what is confirmed or untested.
+
+---
+
+## 4. Library (server)
+
+### 4.1 Access rules
+
+| Action | Signed out | Signed in |
+|---|:-:|:-:|
+| Use the editor, copy, share, patch ROM | ✓ | ✓ |
+| Browse, load and copy approved tunes | ✓ | ✓ |
+| Submit, rate, delete own tunes | | `member` |
+| Approve, reject, delete any tune | | `moderator` |
+| Grant and revoke roles | | `admin` |
+
+The editor never requires a server. If the API is unreachable, the library card says so and the editor keeps working.
+
+### 4.2 Identity
+- **Login:** Discord OAuth2, authorization code flow, scope `identify`.
+- **Stored:** the Discord user ID and the display name (`global_name`, falling back to the username). The name is refreshed at every login.
+- **Not stored:** avatars or Discord tokens.
+
+### 4.3 Roles and permissions
+
+| Permission | member | moderator | admin |
+|---|:-:|:-:|:-:|
+| `track.submit` | ✓ | ✓ | ✓ |
+| `track.rate` | ✓ | ✓ | ✓ |
+| `track.delete_own` | ✓ | ✓ | ✓ |
+| `track.review` | | ✓ | ✓ |
+| `track.delete_any` | | ✓ | ✓ |
+| `user.manage_roles` | | | ✓ |
+
+- **First sign-in:** a new account gets `member`.
+- **Bootstrap admin:** the account matching `BOOTSTRAP_ADMIN_DISCORD_ID` gets `admin` at sign-in.
+- **Banning:** revoking `member`. A returning user is never re-granted it.
+- **Self-protection:** an admin cannot revoke their own `admin` role.
+- **Audit:** every grant and revoke writes a `role_audit` row with the actor and an optional reason.
+- **Checks:** the code checks permission names, never role names.
+
+### 4.4 Tracks
+- **Submission:** a submitted track is `pending`. A moderator sets it to `approved` or `rejected`.
+- **Duplicates:** hex is unique across all tracks.
+- **Per-user limits:** at most 5 pending tracks at once and 20 submissions per day.
+- **Titles:** 1–60 characters, with control and format characters stripped and whitespace collapsed.
+
+### 4.5 Ratings
+- **Scale:** whole numbers 1–5, one rating per user per track. Rating again replaces the earlier score, and the user can remove a rating.
+- **Eligibility:** approved tracks only, never your own, and `track.rate` required.
+- **Cached totals:** `rating_sum` and `rating_count` live on the track and are updated in the same transaction, with the track row locked.
+- **"Top rated" order:** by `(sum + 3×5) / (count + 5)`, then rating count, then newest.
+
+### 4.6 Data model (Postgres)
+
+| Table | Key columns |
+|---|---|
+| `users` | `id`, `discord_id` (bigint, unique), `display_name`, `created_at`, `last_login_at` |
+| `roles` | `id`, `name` (unique), `description` |
+| `permissions` | `id`, `name` (unique), `description` |
+| `role_permissions` | (`role_id`, `permission_id`) |
+| `user_roles` | (`user_id`, `role_id`), `granted_by`, `granted_at` |
+| `role_audit` | `id`, `user_id`, `role_id`, `action` (grant/revoke), `actor_id`, `reason`, `created_at` |
+| `tracks` | `id`, `user_id`, `title`, `hex` (unique), `byte_len`, `status`, `reviewed_by`, `reviewed_at`, `rating_sum`, `rating_count`, `created_at` |
+| `ratings` | (`user_id`, `track_id`), `score` (1–5), `created_at`, `updated_at` |
+
+- **Deletes:** deleting a user deletes their tracks, ratings and roles.
+- **Full DDL:** `server/schema.sql`. The app creates the tables and seeds the roles at startup, with an advisory lock so several workers can start at once.
+
+### 4.7 API
+
+Every non-GET request must send `X-Requested-With: fetch`.
+
+| Method | Path | Needs | Notes |
+|---|---|---|---|
+| GET | `/auth/login` | – | Redirects to Discord |
+| GET | `/auth/callback` | – | Verifies state, creates or updates the user |
+| POST | `/auth/logout` | – | |
+| GET | `/api/me` | – | `user`, `permissions`, `roles` |
+| GET | `/api/tracks` | `mine`: signed in; `pending`: `track.review` | `scope`, `sort=new\|top`, `q`, `limit` ≤ 50, `offset` |
+| POST | `/api/tracks` | `track.submit` | `{title, hex}` → 201 |
+| POST | `/api/tracks/<id>/approve`, `/reject` | `track.review` | |
+| DELETE | `/api/tracks/<id>` | `track.delete_any`, or own + `track.delete_own` | |
+| PUT | `/api/tracks/<id>/rating` | `track.rate` | `{score: 1–5}` |
+| DELETE | `/api/tracks/<id>/rating` | `track.rate` | |
+| GET | `/api/users?q=` | `user.manage_roles` | Name or Discord ID |
+| POST | `/api/users/<id>/roles` | `user.manage_roles` | `{role, action: grant\|revoke, reason}` |
+| GET | `/healthz` | – | Runs `SELECT 1` |
+
+**Track JSON:** `id, title, author, author_id, hex, status, rating (average or null), ratings (count), my_rating, created`.
+
+**Search:** `q` matches the title or author name, case-insensitive, with `%` and `_` escaped.
+
+### 4.8 Security
+- **Session cookie:** HttpOnly, SameSite=Lax, Secure, 14 days.
+- **OAuth:** a random state value, compared in constant time.
+- **CSRF:** the required `X-Requested-With` header.
+- **Content Security Policy:** `script-src 'self'` and `frame-ancestors 'none'`, plus `X-Frame-Options: DENY` and `nosniff`.
+- **Caching:** API and auth responses are sent with `Cache-Control: no-store`.
+- **Request size:** request bodies are capped at 16 KB.
+- **Rendering:** all user text is rendered with `textContent`.
+- **Secrets:** stored only in environment properties, never in the image or repository.
+
+---
+
+## 5. Deployment (AWS)
+
+```
+Browser ──HTTPS──▶ CloudFront ──HTTP:80──▶ Elastic Beanstalk (Docker, t4g.micro, arm64)
+                                              │ nginx → container :8000 (gunicorn, 2 workers)
+                                              ▼
+                                         RDS Postgres (db.t4g.micro)
+Image: built locally (linux/arm64) ──push──▶ ECR ◀──pull── Beanstalk
+```
+
+- **CloudFront:**
+  - **Origin:** HTTP only.
+  - **Cache policy:** CachingDisabled.
+  - **Origin request policy:** AllViewerExceptHostHeader.
+  - **Methods:** all HTTP methods allowed.
+- **Beanstalk:** a single instance, with managed platform updates weekly (minor and patch).
+- **Deploy file:** `deploy/Dockerrun.aws.json`. Use a versioned image tag for every release.
+- **Lock-down:** the server only accepts traffic from CloudFront's origin-facing prefix list, and the database only from the Beanstalk security group.
+- **Environment:** `SECRET_KEY`, `DATABASE_URL`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_REDIRECT_URI`, `BOOTSTRAP_ADMIN_DISCORD_ID`, `COOKIE_SECURE`.
+- **Estimated cost:** about $24/month on-demand in us-east-1 (RDS about $14 with storage, EC2 about $6.80 with disk, IPv4 $3.65, CloudFront within the free tier).
+- **Domain (planned):** a subdomain such as `flute.lumaga.dev`.
+- **Step-by-step guide:** "Deploy the flute library on AWS" (Claude Docs).
+
+---
+
+## 6. Repository layout
+
+```
+alttpr-flute-editor/
+├── index.html, hex-format.html, README.md   GitHub Pages (static, testing)
+└── server/
+    ├── app.py, models.py, tune.py, schema.sql, requirements.txt
+    ├── Dockerfile, .dockerignore, .env.example, README.md
+    ├── deploy/Dockerrun.aws.json
+    ├── static/ index.html, editor.js, library.js, hex-format.html
+    └── tests/test_app.py
+```
+
+The editor exists twice, at the root and in `server/static/`, until GitHub Pages is retired. Changes must be applied to both.
+
+---
+
+## 7. Testing
+
+| Check | Result |
+|---|---|
+| `pytest` (30 tests) on SQLite and on Postgres 16 | Pass |
+| Browser end-to-end on Postgres, Discord mocked (sign-in, submit, approve, rate, ban, Patch ROM, share links, docs links, mobile) | Pass |
+| Container contents and start command, run as non-root against a fresh Postgres | Pass |
+| Patch ROM on a real randomizer ROM | Pass (tested by the owner) |
+| `docker build`, arm64 build | Not yet run |
+| Real Discord OAuth, AWS deployment | Not yet run |
+
+---
+
+## 8. Known limits
+- **Tick length:** the real duration of a tick is not measured, so playback speed is approximate.
+- **ROM coverage:** only the US ROM layout is supported and checked.
+- **Schema changes:** the app creates missing tables but does not migrate existing ones. The first schema change needs a migration tool, for example Alembic.
+- **Rejected tunes:** a rejected tune's hex stays reserved, so it cannot be resubmitted.
+
+---
+
+## 9. Possible next steps
+1. **Use SFX2 `$3E`:** either as an echo or second voice (keep accompaniment `$3E`, 24 more bytes), or as one longer 45-byte tune (set `0xD0C60` to `00`, write through `0xD177C`). This needs the `$3E` bytes decoded and checked in an emulator first.
+2. **Draw rests:** draw volume-1 notes as rest symbols.
+3. **Randomizer integration:** add a flute tune option to a randomizer branch, passed as the share-link hex string.
+4. **Retire GitHub Pages:** serve one copy of the editor from AWS.
