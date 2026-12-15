@@ -46,7 +46,7 @@ input[type=number]{width:74px;font-family:var(--mono)}
 input[type=range]{width:150px;accent-color:var(--pitch)}
 .val{font-family:var(--mono);font-size:13px;min-width:52px}
 .stage{overflow-x:auto;padding:4px 0}
-.stage svg{display:block;touch-action:none;cursor:crosshair}
+.stage svg{display:block;touch-action:pan-x;cursor:crosshair}
 .stage svg:focus,.stage svg:focus-visible{outline:none}
 .hint{color:var(--muted);font-size:13px;margin:6px 2px 0}
 .selname{font-family:var(--mono);font-size:18px;font-weight:500;color:var(--pitch);min-width:92px}
@@ -298,27 +298,53 @@ function setPitchFromStep(st){
   if(!validP(p)){say('That pitch is outside the range the engine can play ($80 to $C7).',true);return false}
   notes[sel].p=p;return true;
 }
-$('staff').addEventListener('pointerdown',function(e){
-  var q=pos(e);if(q.x<X0-20&&hit(q.x,q.y)<0)return;
-  e.preventDefault();say('');
+function act(q){
+  if(q.x<X0-20&&hit(q.x,q.y)<0)return false;
+  say('');
   var i=hit(q.x,q.y);
   if(i>=0){sel=i;dragging=q.y<200;lastStep=null;render();preview(i)}
   else if(q.y<198){
     var st=stepAtY(q.y),p=pOfMidi(midiOfStep(st));
-    if(!validP(p)){say('That pitch is outside the range the engine can play ($80 to $C7).',true);return}
+    if(!validP(p)){say('That pitch is outside the range the engine can play ($80 to $C7).',true);return false}
     var idx=0;xs.forEach(function(xx){if(xx<q.x)idx++});
     notes.splice(idx,0,{p:p,dur:brush.dur,vol:brush.vol});sel=idx;dragging=true;lastStep=st;render();preview(idx);
   }
+  return true;
+}
+var tp=null;
+$('staff').addEventListener('pointerdown',function(e){
+  var q=pos(e);
+  if(e.pointerType==='touch'){
+    /* Touch: wait to see whether this is a tap, a vertical drag on a note, or a horizontal scroll */
+    tp={id:e.pointerId,x:q.x,y:q.y,i:hit(q.x,q.y),drag:false,moved:false};
+    return;
+  }
+  if(!act(q))return;
+  e.preventDefault();
   try{$('staff').setPointerCapture(e.pointerId)}catch(err){}
   $('staff').focus({preventScroll:true});
 });
 $('staff').addEventListener('pointermove',function(e){
+  if(tp&&e.pointerId===tp.id&&!tp.drag){
+    var q=pos(e),dx=Math.abs(q.x-tp.x),dy=Math.abs(q.y-tp.y);
+    if(dx>8||dy>8)tp.moved=true;
+    if(tp.i>=0&&tp.y<200&&dy>6&&dy>dx){
+      tp.drag=true;sel=tp.i;dragging=true;lastStep=null;say('');render();preview(sel);
+      try{$('staff').setPointerCapture(e.pointerId)}catch(err){}
+    }
+    return;
+  }
   if(!dragging||sel<0)return;
   var st=stepAtY(pos(e).y);if(st===lastStep)return;
   var old=notes[sel].p;lastStep=st;
   if(setPitchFromStep(st)){if(notes[sel].p!==old){render();preview(sel)}}
 });
-['pointerup','pointercancel'].forEach(function(t){$('staff').addEventListener(t,function(){dragging=false})});
+$('staff').addEventListener('pointerup',function(e){
+  var t=tp;tp=null;
+  if(t&&e.pointerId===t.id&&!t.drag&&!t.moved){act(pos(e))}
+  dragging=false;
+});
+$('staff').addEventListener('pointercancel',function(){tp=null;dragging=false});
 
 function edit(fn){if(sel<0)return;fn(notes[sel]);render()}
 function shift(d){
