@@ -21,7 +21,8 @@ A browser tool for writing custom tunes for the flute (ocarina) sound effect in 
 
 ### Out of scope (for now)
 - The longer flute tune that plays when the flute is activated (SFX1 `$17` plus `$18`, two voices).
-- Using the 24 bytes of SFX2 `$3E`, either as a longer tune or as an echo voice (see §9).
+- Using the 24 bytes of SFX2 `$3E` (planned: enhancement E1, §10).
+- Rearranging the sound-effect block to free more space (planned: enhancement E2, §10).
 - Distributing IPS or BPS patch files.
 - Storing or transmitting ROM data of any kind.
 
@@ -294,7 +295,70 @@ The editor exists twice, at the root and in `server/static/`, until GitHub Pages
 ---
 
 ## 9. Possible next steps
-1. **Use SFX2 `$3E`:** either as an echo or second voice (keep accompaniment `$3E`, 24 more bytes), or as one longer 45-byte tune (set `0xD0C60` to `00`, write through `0xD177C`). This needs the `$3E` bytes decoded and checked in an emulator first.
-2. **Draw rests:** draw volume-1 notes as rest symbols.
-3. **Randomizer integration:** add a flute tune option to a randomizer branch, passed as the share-link hex string.
-4. **Retire GitHub Pages:** serve one copy of the editor from AWS.
+1. **Draw rests:** draw volume-1 notes as rest symbols.
+2. **Randomizer integration:** add a flute tune option to a randomizer branch, passed as the share-link hex string.
+3. **Retire GitHub Pages:** serve one copy of the editor from AWS.
+
+---
+
+## 10. Enhancements under consideration
+
+### Background: how the sound effects are stored
+
+Everything below depends on these facts from the US disassembly (`sound.asm`, `spc.asm`).
+
+- **One upload:** all sound effects are one block, uploaded at boot into the sound chip's memory (ARAM). The block is `$1090` bytes, from ROM `$1A8B70`–`$1A9BFF` (file `0xD0B70`–`0xD1BFF`), and lands at ARAM `$17C0`–`$284F`.
+- **Pointers:** the pointer tables hold ARAM addresses, not ROM addresses. The flute's `$23A0` is an ARAM address.
+- **Accompaniment table:** when a sound effect starts, the engine looks up its accompaniment byte. Zero plays nothing extra, and anything else starts that second sound effect on another channel at the same time. SFX2 `$13` (the flute) has `$3E`.
+- **Free sound memory beside the block:** ARAM `$179E`–`$17BF` (`0x22` bytes, between the engine and the block) and `$2850`–`$287F` (`0x30` bytes, before the fairy theme at `$2880`).
+- **Other gaps in sound memory:** `$3C70`–`$3CFF`, `$3DAE`–`$3DFF` and `$3EE1`–`$3FFF`. These are not next to the block.
+- **Unused entries:** the disassembly labels 18 entries in the block as unused, `0x190` (400) bytes in total. None is referenced by the pointer tables it lists.
+
+### E1. Accompaniment toggle (near term)
+
+Let tunes use SFX2 `$3E`'s space by turning the flute's accompaniment off.
+
+**Behavior**
+- **Toggle:** a new option, "Accompaniment track ($3E)", **off by default**, labeled "Only turn this on if you know what you're doing."
+- **Off (default):**
+  - **Budget:** 45 bytes, `0xD1750`–`0xD177C`, with 42 for notes.
+  - **Patch ROM:** writes the tune and sets the accompaniment byte at `0xD0C60` to `00`.
+  - **Ending byte:** the tune must not run past `0xD177C`. `0xD177D` is the start of SFX2 `$12`.
+- **On:**
+  - **Budget:** 21 bytes, the same as today.
+  - **Patch ROM:** writes the tune and sets `0xD0C60` to `3E`.
+  - **Second voice:** `$3E` keeps playing as the second voice. If an earlier patch overwrote `$3E`, its original 24 bytes are restored first.
+- **Pre-patch checks:** besides `A0 23` at `0xD0BF4`, require `0xD0C60` to be `3E` or `00`, plus header offset in both cases.
+- **Editor display:** the byte bar shows 45 or 21 cells to match the mode. A tune over 21 bytes cannot be used with accompaniment on.
+
+**Changes needed**
+- **Editor:** the toggle, the budget that follows it, and the extra writes in Patch ROM.
+- **Share links:** carry the mode, for example `&acc=0`, or infer "off" from any tune over 21 bytes.
+- **Server:**
+  - **Length limit:** raise the cap to 45 in `tune.py` and in the `tracks.byte_len` check.
+  - **Mode column:** add an `accompaniment` boolean to `tracks`, which is the first schema change that needs a migration.
+  - **Validation:** a tune over 21 bytes requires accompaniment off.
+- **Docs page:** describe both layouts and the `0xD0C60` byte.
+
+**Open questions**
+- **What `$3E` holds:** someone needs to decode its 24 bytes, `0xD1765`–`0xD177C`. Your buddy believes it is the same notes, quieter and offset as an echo. The editor needs those original bytes to restore it.
+- **Other triggers:** no game code found plays SFX2 `$3E` directly. The search only covered literal loads, and the randomizer has not been checked.
+- **Emulator test:** play the flute with accompaniment off and a 45-byte tune, then play through other sounds to confirm nothing else breaks.
+
+### E2. Repack the sound-effect block (long term)
+
+Rebuild the block so the two flute jingles get far more room. Your buddy's targets are about `$60` bytes for the quick jingle (SFX2 `$13`, today `$15`, or `$2D` with E1) and about `$180` for the long jingle (today about `$100`).
+
+**Approach**
+1. Rebuild the block from its parts with the unused entries dropped. That gives up to `0x190` bytes if all of them really are unused.
+2. Use the `0x30`-byte ARAM gap after the block by raising the transfer size from `$1090` to as much as `$10C0`.
+3. Rewrite every pointer table (SFX1, SFX2, SFX3) with the new ARAM addresses.
+4. Give the freed bytes to the flute sounds. The two targets need about `$B3` extra bytes in total, which is within the roughly `0x1C0` available on paper.
+
+**Delivery:** this is a build-time ROM patch (an asar patch or a script), not something the browser editor does. It most likely belongs in a randomizer branch, with the editor then reading the new budgets.
+
+**Open questions**
+- **Your buddy's free-space figures:** he mentioned two free chunks of about `$40` and `$D0` in bank `$1A`, which I could not match against the disassembly. My numbers are the `0x22` and `0x30` ARAM gaps beside the block and the `0x190` bytes of unused entries.
+- **Which bytes are truly unused:** "unused" comes from the disassembly. The randomizer and its other patches may use some of these entries or this bank.
+- **Sound memory limits:** confirm that nothing else (the echo buffer, songs uploaded later, the credits data at `$2900`) is placed over the block's new range.
+- **Long-jingle layout:** decide how its bytes are split between its two voices (SFX1 `$17` and `$18`), and whether the flute kid's tune (SFX1 `$0B` and `$0C`) can share them.
