@@ -327,10 +327,13 @@ $('staff').addEventListener('pointerdown',function(e){
 $('staff').addEventListener('pointermove',function(e){
   if(tp&&e.pointerId===tp.id&&!tp.drag){
     var q=pos(e),dx=Math.abs(q.x-tp.x),dy=Math.abs(q.y-tp.y);
-    if(dx>8||dy>8)tp.moved=true;
-    if(tp.i>=0&&tp.y<200&&dy>6&&dy>dx){
-      tp.drag=true;sel=tp.i;dragging=true;lastStep=null;say('');render();preview(sel);
-      try{$('staff').setPointerCapture(e.pointerId)}catch(err){}
+    if(!tp.decided&&(dx>8||dy>8)){
+      tp.decided=true;tp.moved=true;
+      /* Only a note that is already selected can be dragged, and only by a clearly vertical move. Everything else is a scroll. */
+      if(tp.i>=0&&tp.i===sel&&tp.y<200&&dy>dx*1.5){
+        tp.drag=true;dragging=true;lastStep=null;say('');
+        try{$('staff').setPointerCapture(e.pointerId)}catch(err){}
+      }
     }
     return;
   }
