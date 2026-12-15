@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flute SFX editor</title>
+<style>
+:root{
+  --bg:#eef1f4; --surface:#ffffff; --ink:#1b2430; --muted:#5b6776; --line:#cfd6de;
+  --pitch:#0f766e; --len:#4457c6; --vol:#b45309; --bad:#b42318; --tint:#f4f6f8;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12161c; --surface:#1a2028; --ink:#e6ebf1; --muted:#98a3b1; --line:#2c3541;
+  --pitch:#4fd1c0; --len:#8c9cff; --vol:#f0b25a; --bad:#ff8a80; --tint:#202733; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#12161c; --surface:#1a2028; --ink:#e6ebf1; --muted:#98a3b1; --line:#2c3541;
+  --pitch:#4fd1c0; --len:#8c9cff; --vol:#f0b25a; --bad:#ff8a80; --tint:#202733; color-scheme:dark;}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans)}
+body{padding-bottom:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:center}
+.auth{display:flex;gap:10px;align-items:center;font-size:14px;flex-wrap:wrap}
+.auth a.btn{display:inline-block;text-decoration:none;color:#fff;background:#5865f2;border-radius:7px;padding:7px 12px;font-weight:500}
+.auth .who{color:var(--muted)}
+.field.grow{flex:1 1 220px}.field.grow input{flex:1;min-width:0}
+.libtitle{font-weight:500;font-size:16px}
+.list{margin-top:8px;border-top:1px solid var(--line)}
+.track{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.track .t{font-weight:500}
+.track .m{color:var(--muted);font-size:13px}
+.track .h{font-family:var(--mono);font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.track .acts{display:flex;flex-wrap:wrap;gap:6px;grid-row:1/4;grid-column:2;justify-content:flex-end}
+.track .acts button{padding:4px 10px;min-height:30px;font-size:13px}
+.badge{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin-left:6px;color:var(--muted);font-weight:400}
+.badge.approved{color:var(--pitch);border-color:var(--pitch)}.badge.rejected{color:var(--bad);border-color:var(--bad)}
+.stars{display:inline-flex;gap:2px;margin-left:8px;vertical-align:middle}
+.stars button{border:0;background:none;padding:0 2px;min-height:0;font-size:18px;line-height:1;color:var(--line);cursor:pointer}
+.stars button.on{color:var(--vol)}
+.stars button:focus-visible{outline:2px solid var(--pitch);outline-offset:1px}
+.user{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.user .n{font-weight:500;min-width:140px}
+.user .id{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.user button{padding:3px 9px;min-height:28px;font-size:13px}
+.user button[aria-pressed="true"]{border-color:var(--pitch);color:var(--pitch)}
+@media (max-width:560px){.track{grid-template-columns:1fr}.track .acts{grid-row:auto;grid-column:1;justify-content:flex-start}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap">
+</head>
+<body>
+<style>
+.wrap{max-width:980px;margin:0 auto;padding:0 16px}
+header{padding:20px 0 12px}
+h1{margin:0 0 4px;font-size:22px;font-weight:500;text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:68ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.field{display:flex;align-items:center;gap:8px}
+label,.lbl{color:var(--muted);font-size:13px}
+button,select,input[type=number],input[type=text]{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:6px 10px;min-height:34px}
+button{cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,select:focus-visible,input:focus-visible,svg:focus-visible{outline:2px solid var(--pitch);outline-offset:2px}
+button.primary{background:var(--pitch);border-color:var(--pitch);color:var(--surface);font-weight:500}
+button.chip{padding:4px 9px;min-height:30px;font-family:var(--mono);font-size:13px}
+button.chip[aria-pressed=true]{border-color:var(--len);color:var(--len)}
+input[type=number]{width:74px;font-family:var(--mono)}
+input[type=range]{width:150px;accent-color:var(--pitch)}
+.val{font-family:var(--mono);font-size:13px;min-width:52px}
+.stage{overflow-x:auto;padding:4px 0}
+.stage svg{display:block;touch-action:pan-x;cursor:crosshair}
+.stage svg:focus,.stage svg:focus-visible{outline:none}
+.hint{color:var(--muted);font-size:13px;margin:6px 2px 0}
+.selname{font-family:var(--mono);font-size:18px;font-weight:500;color:var(--pitch);min-width:92px}
+.sep{width:1px;align-self:stretch;background:var(--line)}
+#msg{min-height:20px;font-size:13px;color:var(--muted);margin:0 2px 10px}
+#msg.err{color:var(--bad)}
+.hexbar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:10px 0 12px;margin-top:8px;box-shadow:0 -6px 16px rgba(0,0,0,.06)}
+.morebtn{display:none}
+@media (max-width:700px){
+  .morebtn{display:inline-flex;margin-left:auto}
+  #hexmore{display:none}
+  .hexbar .sum .lbl{display:none}
+  .hexbar .sum{flex-wrap:nowrap;align-items:center}
+  .hexbar.open #hexmore{display:block;max-height:55vh;max-height:55dvh;overflow-y:auto;overscroll-behavior:contain}
+  .hexbar{padding:8px 0 10px}
+}
+.sum{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin-bottom:8px}
+.sum strong{font-weight:500}
+.sum .over{color:var(--bad);font-weight:500}
+.cells{display:flex;flex-wrap:wrap;gap:5px}
+.cell{width:38px;text-align:center;border:1px solid var(--line);border-top:3px solid var(--muted);border-radius:5px;padding:3px 0 2px;background:var(--tint);font-family:var(--mono)}
+.cell b{display:block;font-weight:500;font-size:15px;line-height:1.2}
+.cell i{display:block;font-style:normal;font-size:10px;color:var(--muted);line-height:1.2}
+.cell.dur{border-top-color:var(--len)}
+.cell.vol{border-top-color:var(--vol)}
+.cell.note{border-top-color:var(--pitch)}
+.cell.sel{outline:2px solid var(--pitch);outline-offset:1px}
+.cell.free{background:transparent;border-style:dashed;border-top-style:dashed;color:var(--muted)}
+.cell.over{border-color:var(--bad);border-top-color:var(--bad);color:var(--bad)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:8px 0}
+.legend span::before{content:"";display:inline-block;width:10px;height:3px;margin-right:5px;vertical-align:middle;background:var(--c)}
+.copyrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.copyrow input[type=text]{flex:1 1 280px;min-width:0;font-family:var(--mono);font-size:13px}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--muted);font-size:13px}
+.chk{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.loadrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.loadrow input{flex:1 1 280px;min-width:0;font-family:var(--mono);font-size:13px}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="head"><h1>Flute SFX editor</h1><div class="auth" id="auth"></div></div>
+  <p style="margin:0 0 6px"><a href="hex-format.html" style="color:var(--pitch)">How the hex works</a></p>
+  <p>Click the staff to add notes, drag a note to change its pitch, and watch the bytes fill the 21-byte slot at ROM offset 0xD1750.</p>
+</header>
+
+<section class="card" aria-label="Playback">
+  <div class="row">
+    <button id="play" class="primary" type="button">Play</button>
+    <button id="stop" type="button">Stop</button>
+    <span class="lbl" id="total"></span>
+  </div>
+</section>
+
+<section class="card" aria-label="Staff">
+  <div class="stage"><svg id="staff" tabindex="0" role="img" aria-label="Treble staff. Click to add a note. Arrow keys move and change the selected note."></svg></div>
+  <p class="hint">Keys: left and right pick a note, up and down move it a semitone (Shift for an octave), Delete removes it, Enter plays it, Space plays everything. Playback speed is approximate.</p>
+</section>
+
+<section class="card" aria-label="Selected note">
+  <div class="row">
+    <span class="selname" id="selname">No note</span>
+    <button id="semiDn" type="button" title="Down a semitone">&#9837; Flat</button>
+    <button id="semiUp" type="button" title="Up a semitone">&#9839; Sharp</button>
+    <button id="octDn" type="button">Octave down</button>
+    <button id="octUp" type="button">Octave up</button>
+    <button id="del" type="button">Delete</button>
+    <span class="sep"></span>
+    <div class="field"><label for="dur">Length</label><input id="dur" type="number" min="1" max="127" value="8"></div>
+    <div id="chips" class="row" style="gap:6px"></div>
+    <div class="field"><label for="vol">Volume</label><input id="vol" type="number" min="1" max="127" value="70"></div>
+    <div id="vchips" class="row" style="gap:6px"></div>
+  </div>
+</section>
+<p id="msg" role="status" aria-live="polite"></p>
+
+<section class="card" aria-label="Submit this tune">
+  <div class="row">
+    <div class="field grow"><label for="title">Title</label><input id="title" type="text" maxlength="60" placeholder="Name your tune"></div>
+    <button id="submit" type="button" class="primary">Submit for review</button>
+  </div>
+  <p class="hint" id="submitHint"></p>
+</section>
+
+<section class="card" aria-label="Library">
+  <div class="row">
+    <strong class="libtitle">Library</strong>
+    <div class="field grow"><label for="q">Search</label><input id="q" type="text" maxlength="60" placeholder="Title or author"></div>
+    <select id="scope" aria-label="Which tracks"></select>
+    <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="top">Top rated</option></select>
+  </div>
+  <div id="list" class="list"></div>
+  <p class="hint" id="libmsg"></p>
+  <button id="more" type="button" hidden>Show more</button>
+</section>
+
+<section class="card" aria-label="Roles" id="admincard" hidden>
+  <div class="row">
+    <strong class="libtitle">Roles</strong>
+    <div class="field grow"><label for="uq">Find user</label><input id="uq" type="text" maxlength="80" placeholder="Name or Discord ID"></div>
+    <div class="field grow"><label for="reason">Reason</label><input id="reason" type="text" maxlength="200" placeholder="Optional, saved in the audit log"></div>
+  </div>
+  <div id="ulist" class="list"></div>
+  <p class="hint" id="umsg"></p>
+</section>
+</div>
+
+<div class="hexbar">
+<div class="wrap">
+  <div class="sum"><span><strong id="used">0</strong> of 21 bytes used</span><span id="free"></span><span class="lbl">Write at 0xD1750 (SNES $1A9750)</span><button id="morebtn" class="morebtn" type="button" aria-expanded="false" aria-controls="hexmore">Bytes and patch</button></div>
+  <div id="hexmore">
+  <div class="cells" id="cells"></div>
+  <div class="legend">
+    <span style="--c:var(--muted)">Instrument, end</span><span style="--c:var(--len)">Length</span><span style="--c:var(--vol)">Volume</span><span style="--c:var(--pitch)">Pitch</span>
+  </div>
+  <div class="copyrow"><input type="text" id="hex" readonly aria-label="Encoded bytes"><button id="copy" type="button">Copy hex</button><button id="share" type="button">Copy link</button><button id="patch" type="button">Patch ROM&hellip;</button><input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden></div>
+  <p style="margin:8px 0 0;font-size:13px;color:var(--muted);max-width:68ch">Patch ROM asks for your own A Link to the Past ROM, writes this tune into it and downloads a patched copy. The file is read in this browser tab and is never uploaded. Your original is not changed.</p>
+  <details><summary>Load bytes</summary>
+    <div class="loadrow"><input type="text" id="loadin" aria-label="Bytes to load" placeholder="E0 0D 08 46 AB B0 ..."><button id="load" type="button">Load</button><button id="clearin" type="button">Clear</button><button id="reset" type="button">Restore original</button></div>
+  </details>
+  </div>
+</div>
+</div>
+
+<script src="/static/editor.js"></script>
+<script src="/static/library.js"></script>
+</body>
+</html>
