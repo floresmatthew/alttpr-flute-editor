@@ -114,7 +114,7 @@ read the next byte b
 </tbody></table>
 
 <h2>Pitch table</h2>
-<p>Pitch bytes are chosen so that <code>AB</code> is D5, which was set by ear. Add one to the byte to go up a semitone and 12 to go up an octave. The byte for any note is its MIDI number plus <code>61</code>.</p>
+<p>Pitch bytes are set so that <code>AB</code> is D5, which has been confirmed. Add one to the byte to go up a semitone and 12 to go up an octave. The byte for any note is its MIDI number plus <code>61</code>.</p>
 <div class="card"><table class="pitch">
 <thead><tr><th scope="col">Octave</th><th scope="col">C</th><th scope="col">C#</th><th scope="col">D</th><th scope="col">D#</th><th scope="col">E</th><th scope="col">F</th><th scope="col">F#</th><th scope="col">G</th><th scope="col">G#</th><th scope="col">A</th><th scope="col">A#</th><th scope="col">B</th></tr></thead>
 <tbody>
@@ -139,9 +139,8 @@ read the next byte b
 
 <h2>What is confirmed and what is not</h2>
 <div class="note-box">
-<p><strong>Confirmed:</strong> the offsets, by checking the pointer at <code>0xD0BF4</code> in one ROM, and the byte layout, by decoding the original bytes against the sound engine's code in the US disassembly.</p>
-<p><strong>Set by ear:</strong> that <code>AB</code> is D5. Only the step sizes between pitches are certain.</p>
-<p><strong>Not tested:</strong> how long a tick lasts, other ROM versions and regions, the randomizer's base ROM, and playing a patched ROM in a game. Test every patched ROM in an emulator.</p>
+<p><strong>Confirmed:</strong> the offsets, by checking the pointer at <code>0xD0BF4</code> in one ROM, and the byte layout, by decoding the original bytes against the sound engine's code in the US disassembly, that <code>AB</code> is D5, and that a patched randomizer ROM plays the new tune.</p>
+<p><strong>Not tested:</strong> how long a tick lasts in real time, and ROM versions and regions other than the US one. Test every patched ROM in an emulator.</p>
 </div>
 </div>
 </body>

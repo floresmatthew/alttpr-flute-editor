@@ -98,7 +98,6 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
   <div class="row">
     <button id="play" class="primary" type="button">Play</button>
     <button id="stop" type="button">Stop</button>
-    <div class="field"><label for="speed">Tick length</label><input id="speed" type="range" min="2" max="40" value="12"><span class="val" id="speedv">12 ms</span></div>
     <span class="lbl" id="total"></span>
   </div>
 </section>
@@ -364,7 +363,6 @@ $('dur').onblur=$('vol').onblur=syncControls;
 [4,8,16,24,32,48,96].forEach(function(v){var b=document.createElement('button');b.type='button';b.className='chip';b.textContent=v;b.setAttribute('aria-pressed','false');
   b.onclick=function(){brush.dur=v;if(sel>=0)notes[sel].dur=v;render()};$('chips').appendChild(b)});
 $('play').onclick=playAll;$('stop').onclick=stopAll;
-$('speed').oninput=function(){msTick=+this.value;$('speedv').textContent=msTick+' ms';render()};
 $('copy').onclick=function(){
   var t=$('hex').value;
   try{navigator.clipboard.writeText(t).then(function(){say('Copied '+t.split(' ').length+' bytes.')},function(){$('hex').select();say('Select the text and copy it.')})}
