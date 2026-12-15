@@ -62,7 +62,7 @@ pre{background:var(--tint);border:1px solid var(--line);border-radius:8px;paddin
 <tr><td><span class="b note">80&ndash;C7</span></td><td>Pitch: play a note</td><td>One semitone per step. 72 values, see the pitch table below.</td></tr>
 <tr><td><span class="b">00</span></td><td>End of sound</td><td>Must be the last byte, and can appear nowhere else.</td></tr>
 </tbody></table>
-<p>The engine knows other commands, such as pitch slides (<code>F1</code>, <code>F9</code>) and a restart (<code>FF</code>). The editor does not use them, so they are not covered here.</p>
+<p>The sound engine also understands a few other commands: pitch slides, ties and rests, instrument changes and a loop. They are described under <a href="#more">More commands (untested)</a>. The editor does not write them yet.</p>
 
 <h2>How the bytes are read</h2>
 <p>A byte below <code>80</code> that follows a length byte is a volume. Everything is decided by that one rule, in this order:</p>
@@ -126,6 +126,27 @@ read the next byte b
 <tr><th scope="row">6</th><td><span class="b note">B5</span></td><td><span class="b note">B6</span></td><td><span class="b note">B7</span></td><td><span class="b note">B8</span></td><td><span class="b note">B9</span></td><td><span class="b note">BA</span></td><td><span class="b note">BB</span></td><td><span class="b note">BC</span></td><td><span class="b note">BD</span></td><td><span class="b note">BE</span></td><td><span class="b note">BF</span></td><td><span class="b note">C0</span></td></tr>
 <tr><th scope="row">7</th><td><span class="b note">C1</span></td><td><span class="b note">C2</span></td><td><span class="b note">C3</span></td><td><span class="b note">C4</span></td><td><span class="b note">C5</span></td><td><span class="b note">C6</span></td><td><span class="b note">C7</span></td><td class="na"></td><td class="na"></td><td class="na"></td><td class="na"></td><td class="na"></td></tr>
 </tbody></table></div>
+
+<h2 id="more">More commands (untested)</h2>
+<div class="note-box">
+<p>These commands come from reading the sound engine's code in the US disassembly. None has been tried in a patched ROM yet, so test each one in an emulator before you rely on it. The editor cannot write or load them yet.</p>
+</div>
+<table class="card">
+<thead><tr><th>Bytes</th><th>What it does</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td style="white-space:nowrap"><span class="b">F1</span> <span class="b">DD</span> <span class="b">LL</span> <span class="b note">TT</span></td><td><strong>Slide.</strong> Bends the current note toward note <code>TT</code>. The bend starts <code>DD</code> ticks in and takes <code>LL</code> ticks.</td><td>4 bytes</td></tr>
+<tr><td style="white-space:nowrap"><span class="b">F9</span> <span class="b note">NN</span> <span class="b">DD</span> <span class="b">LL</span> <span class="b note">TT</span></td><td><strong>Play and slide.</strong> Plays note <code>NN</code>, then bends it toward <code>TT</code> the same way. Good for a swoop up or down into a note.</td><td>5 bytes</td></tr>
+<tr><td style="white-space:nowrap"><span class="b">C8</span></td><td><strong>Tie.</strong> Holds the note that is already sounding for another length, instead of playing a new one. Two notes of the same pitch joined by a tie sound like one long note.</td><td>1 byte</td></tr>
+<tr><td style="white-space:nowrap"><span class="b">C9</span></td><td><strong>Rest.</strong> Silence for the current length. If it works here, it is much cheaper than the volume-1 trick, which costs about 6 bytes.</td><td>1 byte</td></tr>
+<tr><td style="white-space:nowrap"><span class="b">E0</span> <span class="b">xx</span></td><td><strong>Change instrument.</strong> Allowed anywhere, not only at the start. <code>xx</code> is one of the 25 sound-effect instruments, <code>00</code> to <code>18</code>; <code>0D</code> is the ocarina.</td><td>2 bytes</td></tr>
+<tr><td style="white-space:nowrap"><span class="b">FF</span></td><td><strong>Loop.</strong> Starts the sound again from its first byte. It probably repeats until the game stops it, so avoid it in the flute.</td><td>1 byte</td></tr>
+</tbody></table>
+<p>Things to check when testing:</p>
+<ul>
+<li><strong>Ties and rests:</strong> the code still sends a note-on after a tie or rest byte, so <code>C8</code> and <code>C9</code> might re-strike the previous note instead of holding it or going silent.</li>
+<li><strong>Slide parameters:</strong> the order <code>DD LL TT</code> matches the music engine's slide command. The sound-effect version may differ slightly.</li>
+<li><strong>Note gaps:</strong> the engine releases every note 2 ticks before its length ends, so even a tie may leave a short gap.</li>
+</ul>
 
 <h2>Where it lives in the ROM</h2>
 <ul>
