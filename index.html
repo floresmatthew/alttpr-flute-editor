@@ -99,7 +99,6 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
     <button id="play" class="primary" type="button">Play</button>
     <button id="stop" type="button">Stop</button>
     <div class="field"><label for="speed">Tick length</label><input id="speed" type="range" min="2" max="40" value="12"><span class="val" id="speedv">12 ms</span></div>
-    <div class="field"><label for="anchor">$AB sounds as</label><select id="anchor"></select></div>
     <span class="lbl" id="total"></span>
   </div>
 </section>
@@ -152,7 +151,7 @@ var SEMI=[0,2,4,5,7,9,11];
 var NAT={0:[0,0],1:[0,1],2:[1,0],3:[1,1],4:[2,0],5:[3,0],6:[3,1],7:[4,0],8:[4,1],9:[5,0],10:[5,1],11:[6,0]};
 var YB=150, SMIN=21, SMAX=48, X0=96;
 var $=function(id){return document.getElementById(id)};
-var anchor=74, msTick=12, notes=[], sel=-1, brush={dur:8,vol:0x46}, xs=[], playIdx=-1;
+var anchor=74 /* $AB = D5, fixed */, msTick=12, notes=[], sel=-1, brush={dur:8,vol:0x46}, xs=[], playIdx=-1;
 var hex2=function(n){return (n<16?'0':'')+n.toString(16).toUpperCase()};
 function midiOf(p){return anchor+(p-BASE)}
 function nameOf(m){return NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1)}
@@ -366,8 +365,6 @@ $('dur').onblur=$('vol').onblur=syncControls;
   b.onclick=function(){brush.dur=v;if(sel>=0)notes[sel].dur=v;render()};$('chips').appendChild(b)});
 $('play').onclick=playAll;$('stop').onclick=stopAll;
 $('speed').oninput=function(){msTick=+this.value;$('speedv').textContent=msTick+' ms';render()};
-var as=$('anchor');for(var m=60;m<=84;m++){var o=document.createElement('option');o.value=m;o.textContent=nameOf(m);if(m===anchor)o.selected=true;as.appendChild(o)}
-as.onchange=function(){anchor=+this.value;render()};
 $('copy').onclick=function(){
   var t=$('hex').value;
   try{navigator.clipboard.writeText(t).then(function(){say('Copied '+t.split(' ').length+' bytes.')},function(){$('hex').select();say('Select the text and copy it.')})}
