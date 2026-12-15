@@ -133,7 +133,7 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
   <div class="legend">
     <span style="--c:var(--muted)">Instrument, end</span><span style="--c:var(--len)">Length</span><span style="--c:var(--vol)">Volume</span><span style="--c:var(--pitch)">Pitch</span>
   </div>
-  <div class="copyrow"><input type="text" id="hex" readonly aria-label="Encoded bytes"><button id="copy" type="button">Copy hex</button><button id="patch" type="button">Patch ROM&hellip;</button><input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden></div>
+  <div class="copyrow"><input type="text" id="hex" readonly aria-label="Encoded bytes"><button id="copy" type="button">Copy hex</button><button id="share" type="button">Copy link</button><button id="patch" type="button">Patch ROM&hellip;</button><input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden></div>
   <p style="margin:8px 0 0;font-size:13px;color:var(--muted);max-width:68ch">Patch ROM asks for your own A Link to the Past ROM, writes this tune into it and downloads a patched copy. The file is read in this browser tab and is never uploaded. Your original is not changed.</p>
   <details><summary>Load bytes</summary>
     <div class="loadrow"><input type="text" id="loadin" aria-label="Bytes to load" placeholder="E0 0D 08 46 AB B0 ..."><button id="load" type="button">Load</button><button id="clearin" type="button">Clear</button><button id="reset" type="button">Restore original</button></div>
@@ -371,6 +371,13 @@ $('copy').onclick=function(){
   catch(e){$('hex').select();say('Select the text and copy it.')}
 };
 $('hex').onclick=function(){this.select()};
+function shareUrl(){return location.origin+location.pathname+'?t='+$('hex').value.replace(/\s+/g,'')}
+$('share').onclick=function(){
+  if(encode().length>BUDGET){say('That tune is over the 21-byte limit, so it cannot be shared yet.',true);return}
+  var u=shareUrl();
+  try{navigator.clipboard.writeText(u).then(function(){say('Link copied. Anyone who opens it gets this tune on the staff.')},function(){prompt('Copy this link:',u)})}
+  catch(e){prompt('Copy this link:',u)}
+};
 function load(s){try{notes=parseHex(s);sel=-1;say('Loaded '+notes.length+' notes.');render()}catch(e){say(e.message,true)}}
 $('load').onclick=function(){load($('loadin').value)};
 $('clearin').onclick=function(){$('loadin').value='';$('loadin').focus()};
@@ -433,7 +440,15 @@ $('romfile').onchange=function(){
   r.readAsArrayBuffer(f);
 };
 $('morebtn').onclick=function(){var bar=document.querySelector('.hexbar'),o=bar.classList.toggle('open');this.setAttribute('aria-expanded',String(o));this.textContent=o?'Hide bytes':'Bytes and patch'};
-load(ORIGINAL);say('');
+(function(){
+  var t=null;try{t=new URLSearchParams(location.search).get('t')}catch(e){}
+  if(t&&/^[0-9a-fA-F]{2,64}$/.test(t)&&t.length%2===0){
+    var h=t.match(/../g).join(' ').toUpperCase();
+    try{var ns=parseHex(h);if(!ns.length)throw new Error('it has no notes');notes=ns;sel=-1;render();$('loadin').value=h;say('Loaded a shared tune with '+ns.length+' notes.');return}
+    catch(e){load(ORIGINAL);say('The shared link has a tune that could not be read, so the original was loaded. ('+e.message+')',true);return}
+  }
+  load(ORIGINAL);say('');
+})();
 })();
 </script>
 </body>
