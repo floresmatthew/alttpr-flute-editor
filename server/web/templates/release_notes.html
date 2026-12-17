@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Release notes{% endblock %}
+{% block head %}
+<style>
+.page>main.prose{max-width:720px;display:flex;flex-direction:column;gap:12px;font-size:16px;line-height:1.6}
+.prose h2{margin:18px 0 0;font-size:19px}
+.prose h2 time{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+.prose h3{margin:8px 0 -6px;font-size:16px}
+.prose p,.prose ul{margin:0}
+.prose li{margin:4px 0}
+</style>
+{% endblock %}
+{% block content %}
+<div class="page narrow">
+<main class="prose">
+  <h1 class="page-title">Release notes</h1>
+  <p>What changed in Flute Library, newest first.</p>
+
+  {# Add a new release at the top: an <h2> with its date, then what changed. #}
+
+  <h2>Library ratings and playback <time datetime="2026-12-16">December 16, 2026</time></h2>
+  <h3>Library</h3>
+  <ul>
+    <li>Each tune has a play/pause button next to its title. Click it again to pause, and once more to carry on.</li>
+    <li>Click a tune's title to open it in the editor.</li>
+    <li>Rate a tune by clicking one to five stars right in the list. Your own rating shows in its own color.</li>
+    <li>The stars show the average rating to the nearest quarter star until you rate a tune yourself.</li>
+    <li>Rating saves without reloading the page. You can't rate your own tunes; their stars say "your tune".</li>
+    <li>The "By" column is now "Author".</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul>
+    <li>When the staff holds a library tune, its stars show at the top, and you can rate it right there.</li>
+  </ul>
+  <h3>Help</h3>
+  <ul>
+    <li>This release notes page, under Help.</li>
+  </ul>
+  <h3>Behind the scenes</h3>
+  <ul>
+    <li>The site was rebuilt in Python. The Library, Review and Users pages now work without JavaScript.</li>
+    <li>IPS patches are now built by the server.</li>
+  </ul>
+
+  <h2>The library opens <time datetime="2026-12-15">December 15, 2026</time></h2>
+  <h3>Library</h3>
+  <ul>
+    <li><strong>Sign in with Discord</strong> to submit tunes and rate other people's tunes from one to five stars.</li>
+    <li>Moderators approve or reject each tune before it shows in the library.</li>
+    <li>Search the library, sort it by newest or rating, and see your own tunes under "My tunes".</li>
+    <li>Download any library tune as an IPS patch.</li>
+    <li>The editor page lists the five newest tunes and the five top rated tunes.</li>
+    <li>Choose light or dark mode from the menu. Your choice is remembered.</li>
+  </ul>
+  <h3>Editor</h3>
+  <ul>
+    <li>Quick volume buttons: 1 (rest), 40, 70 and 100. Volume 1 is labeled Rest, with a note on its byte cost.</li>
+    <li>A 24-tick length button, and the tick length slider is gone.</li>
+    <li>Copy link puts the tune in the page address so you can share it.</li>
+    <li>A Clear button for the hex field.</li>
+    <li>Fixed the playback speed hint.</li>
+  </ul>
+  <h3>Documentation</h3>
+  <ul>
+    <li>Notes on the slide, tie, rest, instrument change and loop commands. These are not tested in the game yet.</li>
+  </ul>
+
+  <h2>First release <time datetime="2026-12-14">December 14, 2026</time></h2>
+  <ul>
+    <li>The flute tune editor: write a tune on the staff, play it, and patch your own ROM in the browser.</li>
+    <li>The hex format documentation.</li>
+    <li>Byte <code>$AB</code> is confirmed as D5.</li>
+    <li>Touch screens: the staff scrolls sideways, and a note drags only once it is selected.</li>
+    <li>On phones, the byte view and the patch bar fold away.</li>
+  </ul>
+</main>
+</div>
+{% endblock %}

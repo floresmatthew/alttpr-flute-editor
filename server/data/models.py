@@ -1,4 +1,4 @@
-"""Database tables. schema.sql has the same model as plain Postgres DDL."""
+"""Data layer: database tables and seed data. schema.sql has the same model as plain Postgres DDL."""
 from datetime import datetime, timezone
 
 from sqlalchemy import (BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Index,

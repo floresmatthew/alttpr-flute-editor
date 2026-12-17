@@ -1,0 +1,20 @@
+# Flute tune library.
+#   docker compose up -d --build    build the image and start (or restart) the container
+#   docker compose down             stop and remove the container
+#   docker compose logs -f          follow the logs
+#
+# Settings come from .env (see .env.example). To reach a Postgres server running
+# on this computer, use host.docker.internal in DATABASE_URL instead of localhost.
+name: flute-library
+
+services:
+  web:
+    build: .
+    image: flute-library
+    container_name: flute-library
+    env_file: .env
+    ports:
+      - "8080:8000"   # 8080 on this computer -> 8000 in the container; change the left number to use another port on this computer
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Flute SFX editor{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/editor.css">
+{% endblock %}
+{% block content %}
+<div class="page">
+<aside aria-label="From the library">
+  {% for key, heading, link, label in [('new', 'New tunes', '/library?sort=new', 'All new tunes →'), ('top', 'Top rated', '/library?sort=top', 'Full library →')] %}
+  <section class="card" aria-labelledby="h-{{ key }}">
+    <h2 id="h-{{ key }}" style="font-size:16px">{{ heading }}</h2>
+    <div class="tunes">
+      {% for t in lists[key] %}
+      <div class="tune">
+        {{ ui.play_button(t) }}
+        <div class="info">
+          <a class="tune-title" href="/?t={{ t.compact }}" data-load-hex="{{ t.hex }}" data-title="{{ t.title }}" data-author="{{ t.author }}">{{ t.title }}</a>
+          <span class="meta">by {{ t.author }}{% if key == 'new' %} · {{ t.created }}{% endif %}</span>
+        </div>
+        {% if key == 'top' %}<span class="score small">{% if t.ratings %}★ {{ '%.1f'|format(t.rating) }}{% else %}–{% endif %}</span>{% endif %}
+      </div>
+      {% else %}
+      <p class="hint">No tunes in the library yet.</p>
+      {% endfor %}
+    </div>
+    <a href="{{ link }}" class="small" style="font-weight:600">{{ label }}</a>
+  </section>
+  {% endfor %}
+</aside>
+
+<main>
+  {# Only one of these shows: the share box for a new tune, the bar for one already submitted.
+     editor-page.js picks which as the staff changes. #}
+  <form class="card accent" id="shareBox" method="post" action="/submit" aria-labelledby="shareH"
+        data-can-submit="{{ '1' if actor and actor.can('track.submit') else '0' }}">
+    {{ ui.csrf() }}
+    <input type="hidden" name="hex" id="submitHex">
+    <div class="row" style="align-items:baseline">
+      <h2 id="shareH">Share this tune</h2>
+      <span class="small muted">New tune, not in the library yet</span>
+    </div>
+    <div class="row end">
+      <div class="field" style="flex:1 1 280px"><label for="title">Title</label><input class="input" id="title" name="title" type="text" maxlength="60" placeholder="Name your tune" required></div>
+      <button id="submit" type="submit" class="btn primary"{% if not (actor and actor.can('track.submit')) %} disabled{% endif %}>Submit for review</button>
+    </div>
+    <p class="hint" id="submitHint">
+      {% if not actor %}<a href="/auth/login">Sign in with Discord</a> to submit. A moderator approves every tune before it shows in the library.
+      {% elif not actor.can('track.submit') %}Your account cannot submit tunes right now.
+      {% else %}Submits the tune on the staff under your Discord name. A moderator approves it before it shows in the library.{% endif %}
+    </p>
+  </form>
+  <section class="card" id="libBox" aria-label="This tune" hidden>
+    <div class="row">
+      <div style="flex:1 1 320px;display:flex;flex-direction:column;gap:2px">
+        <span class="eyebrow" id="libEyebrow">In the library</span>
+        <span style="font-size:17px;font-weight:700"><span id="libTitle"></span> <span class="small muted" id="libMeta" style="font-weight:400"></span></span>
+        <div id="libRating"></div>
+        <span class="hint" id="libHint"></span>
+      </div>
+      <a id="libView" href="/library" style="font-weight:600">View in library</a>
+      <button type="button" class="btn" id="newTune">Start a new tune</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="edH">
+    <div class="row">
+      <h1 id="edH" class="grow" style="margin:0;font-size:22px;font-weight:700">Flute SFX editor</h1>
+      <span class="small muted" id="total"></span>
+      <button id="play" type="button" class="btn primary">Play</button>
+      <button id="stop" type="button" class="btn">Stop</button>
+      <button id="patch" type="button" class="btn" title="Write this tune into your own ROM file">Patch ROM…</button>
+      <a id="ips" class="btn" href="#" title="Download an .ips patch of this tune (unheadered US ROM)" hidden>IPS patch</a>
+      <input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden>
+    </div>
+    <noscript><p class="notice">The staff editor needs JavaScript. The library, review and user pages work without it.</p></noscript>
+    <div class="stage"><svg id="staff" tabindex="0" role="img" aria-label="Treble staff. Click to add a note. Arrow keys move and change the selected note."></svg></div>
+    <p class="hint">Click the staff to add a note and drag a note to change its pitch. Keys: left and right pick a note, up and down move it a semitone (Shift for an octave), Delete removes it, Enter plays it, Space plays everything. Playback speed is approximate.</p>
+
+    <div class="noteedit">
+      <div class="row">
+        <span class="selname" id="selname">No note selected</span>
+        <span class="small muted" id="selinfo"></span>
+        <span class="grow"></span>
+        <button id="del" type="button" class="btn danger">Delete note</button>
+      </div>
+      <div class="row">
+        <span class="rowlbl">Pitch</span>
+        <button id="semiDn" type="button" class="btn" title="Down a semitone">&#9837; Flat</button>
+        <button id="semiUp" type="button" class="btn" title="Up a semitone">&#9839; Sharp</button>
+        <button id="octDn" type="button" class="btn">Octave down</button>
+        <button id="octUp" type="button" class="btn">Octave up</button>
+      </div>
+      <div class="row">
+        <label class="rowlbl" for="dur" style="color:var(--len)">Length</label>
+        <input class="input num" id="dur" type="number" min="1" max="127" value="8">
+        <div id="chips" class="row" role="group" aria-label="Common lengths"></div>
+      </div>
+      <div class="row">
+        <label class="rowlbl" for="vol" style="color:var(--vol)">Volume</label>
+        <input class="input num" id="vol" type="number" min="1" max="127" value="70">
+        <div id="vchips" class="row" role="group" aria-label="Common volumes"></div>
+      </div>
+    </div>
+    <p id="msg" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="detH">
+    <div class="row">
+      <h2 id="detH">Details</h2>
+      <span class="small muted grow"><strong id="used">0</strong> of 21 bytes used · <span id="free"></span></span>
+      <button id="detailsBtn" type="button" class="btn" aria-expanded="false" aria-controls="details" style="font-weight:600">Show</button>
+    </div>
+    <div id="details" class="details" hidden>
+      <div class="row" style="align-items:baseline">
+        <label for="hex" class="lbl" style="font-size:14px">Hex</label>
+        <span class="small muted grow">Writes at 0xD1750 (SNES $1A9750)</span>
+        <a href="/hex-format.html" class="small" style="font-weight:600">How the hex works</a>
+      </div>
+      <div class="row">
+        <input class="input mono" id="hex" type="text" spellcheck="false" autocomplete="off" style="flex:1 1 360px" aria-describedby="hexHint">
+        <button id="load" type="button" class="btn dark">Load</button>
+      </div>
+      <p class="hint" id="hexHint">Type or paste bytes, then Load (or press Enter). Esc puts back the tune on the staff. The box updates as you edit on the staff.</p>
+      <div class="row">
+        <button id="copy" type="button" class="btn">Copy hex</button>
+        <button id="share" type="button" class="btn">Copy link</button>
+        <button id="reset" type="button" class="btn">Restore original</button>
+      </div>
+      <div class="cells" id="cells"></div>
+      <div class="legend">
+        <span style="--c:var(--muted)">Instrument, end</span><span style="--c:var(--len)">Length</span><span style="--c:var(--vol)">Volume</span><span style="--c:var(--note)">Note</span><span class="free">Free</span>
+      </div>
+      <p class="hint">Length and volume bytes are written only when they change. Patch ROM asks for your own A Link to the Past ROM, writes this tune into it and downloads a patched copy; the file is read in this browser tab and never uploaded. For tunes in the library, IPS patch downloads a small .ips file for an unheadered US ROM.</p>
+    </div>
+  </section>
+</main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/editor.js"></script>
+<script src="/static/editor-page.js"></script>
+{% endblock %}

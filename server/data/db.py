@@ -1,0 +1,98 @@
+"""Engine, schema setup and the unit of work."""
+import time
+from contextlib import contextmanager
+
+from sqlalchemy import create_engine, event, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import sessionmaker
+
+from .models import PERMISSIONS, ROLES, Base, Permission, Role, role_permissions
+from .repositories import AuditRepo, RatingRepo, RoleRepo, TrackRepo, UserRepo
+
+
+class DuplicateError(Exception):
+    """A write broke a unique constraint (for example, the same tune submitted twice)."""
+
+
+def normalize_db_url(url):
+    """Accept postgres:// and postgresql:// and use the psycopg 3 driver."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+class UnitOfWork:
+    """One database session and the repositories that share it. Nothing is saved until commit()."""
+
+    def __init__(self, session):
+        self._s = session
+        self.users = UserRepo(session)
+        self.roles = RoleRepo(session)
+        self.tracks = TrackRepo(session)
+        self.ratings = RatingRepo(session)
+        self.audit = AuditRepo(session)
+
+    def flush(self):
+        try:
+            self._s.flush()
+        except IntegrityError as e:
+            self._s.rollback()
+            raise DuplicateError(str(e.orig)) from e
+
+    def commit(self):
+        try:
+            self._s.commit()
+        except IntegrityError as e:
+            self._s.rollback()
+            raise DuplicateError(str(e.orig)) from e
+
+
+class Database:
+    def __init__(self, url):
+        self.engine = create_engine(normalize_db_url(url), pool_pre_ping=True)
+        if self.engine.dialect.name == "sqlite":
+            @event.listens_for(self.engine, "connect")
+            def _fk_on(dbapi_conn, _):
+                dbapi_conn.execute("PRAGMA foreign_keys=ON")
+        self._Session = sessionmaker(self.engine, expire_on_commit=False)
+
+    @contextmanager
+    def unit(self):
+        s = self._Session()
+        try:
+            yield UnitOfWork(s)
+        finally:
+            s.close()
+
+    def ping(self):
+        with self.engine.connect() as c:
+            c.execute(text("SELECT 1"))
+
+    def init_schema(self):
+        """Create tables and seed roles and permissions. Safe to run from several workers at once."""
+        for attempt in range(5):
+            try:
+                with self.engine.begin() as conn:
+                    if conn.dialect.name == "postgresql":
+                        conn.execute(text("SELECT pg_advisory_xact_lock(7311)"))
+                    Base.metadata.create_all(conn)
+                    have_p = {r.name: r.id for r in conn.execute(select(Permission.name, Permission.id))}
+                    for name, desc in PERMISSIONS.items():
+                        if name not in have_p:
+                            have_p[name] = conn.execute(
+                                Permission.__table__.insert().values(name=name, description=desc).returning(Permission.id)
+                            ).scalar_one()
+                    have_r = {r.name: r.id for r in conn.execute(select(Role.name, Role.id))}
+                    for name, (desc, perms) in ROLES.items():
+                        if name not in have_r:
+                            rid = conn.execute(
+                                Role.__table__.insert().values(name=name, description=desc).returning(Role.id)
+                            ).scalar_one()
+                            conn.execute(role_permissions.insert(), [{"role_id": rid, "permission_id": have_p[p]} for p in perms])
+                return
+            except Exception as e:
+                if attempt == 4:
+                    raise
+                print("init_schema attempt %d failed, retrying: %s" % (attempt + 1, e), flush=True)
+                time.sleep(1 + attempt)

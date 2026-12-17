@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="page">
+<main>
+  <h1 class="page-title">Users</h1>
+  {% if denied %}
+    {{ ui.denied_notice(denied, signed_in) }}
+  {% else %}
+  <form class="row end" method="get" action="/admin/users" role="search" style="gap:12px">
+    <div class="field" style="flex:1 1 280px"><label for="uq">Find user</label><input class="input" id="uq" name="q" type="search" maxlength="80" placeholder="Name or Discord ID" value="{{ q }}"></div>
+    <button type="submit" class="btn">Search</button>
+  </form>
+
+  {# One form for the whole table: the reason goes with whichever role button is pressed. #}
+  <form method="post" action="/admin/users/roles" style="display:flex;flex-direction:column;gap:16px">
+    {{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}">
+    {# Pressing Enter in the reason box submits with the first button: make that one do nothing. #}
+    <button type="submit" disabled hidden aria-hidden="true" tabindex="-1"></button>
+    <div class="field" style="max-width:520px"><label for="reason">Reason for changes</label><input class="input" id="reason" name="reason" type="text" maxlength="200" placeholder="Optional, saved in the audit log"></div>
+    <p class="hint">Click a role to grant or revoke it. Revoking member is a ban: it blocks submitting and rating, and it stays revoked when they sign in again.</p>
+    <div class="tbl-wrap">
+      <table class="tbl" style="min-width:640px">
+        <thead><tr>
+          <th scope="col" style="width:28%">User</th>
+          <th scope="col" style="width:46%">Roles</th>
+          <th scope="col" style="width:12%">Tunes</th>
+          <th scope="col" style="width:14%">Last sign-in</th>
+        </tr></thead>
+        <tbody>
+        {% for u in users %}
+          <tr>
+            <th scope="row">{{ u.name }}<span class="sub">{{ u.discord_id }}</span></th>
+            <td><div class="row" style="gap:6px">
+              {% if 'member' not in u.roles %}<span class="badge banned">Banned</span>{% endif %}
+              {% for r in roles %}
+                {% set has = r in u.roles %}
+                <button type="submit" name="change" value="{{ u.id }}:{{ r }}:{{ 'revoke' if has else 'grant' }}" class="role" aria-pressed="{{ 'true' if has else 'false' }}" title="{{ 'Revoke' if has else 'Grant' }} {{ r }}">{{ '✓' if has else '+' }} {{ r }}{% if r == 'member' and not has %} (unban){% endif %}</button>
+              {% endfor %}
+            </div></td>
+            <td>{{ u.tunes }}</td>
+            <td>{{ u.last_login|ago }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="muted">No users found.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if users|length >= 50 %}<p class="hint">Showing the first 50. Search to narrow it down.</p>{% endif %}
+  </form>
+  {% endif %}
+</main>
+{% if not denied %}
+<aside class="wide">
+  <section class="card" aria-labelledby="auditH">
+    <h2 id="auditH" style="font-size:16px">Audit log</h2>
+    <div class="log">
+      {% for a in log %}
+      <div><strong>{{ a.actor or 'system' }}</strong> {{ 'granted' if a.action == 'grant' else 'revoked' }} <strong>{{ a.role }}</strong> {{ 'to' if a.action == 'grant' else 'from' }} {{ a.user or 'a deleted user' }}
+        <span class="sub">{{ a.when|ago }}{% if a.reason %} · "{{ a.reason }}"{% endif %}</span></div>
+      {% else %}
+      <p class="hint">No role changes yet.</p>
+      {% endfor %}
+    </div>
+    {{ ui.pager(log_pager) }}
+  </section>
+</aside>
+{% endif %}
+</div>
+{% endblock %}

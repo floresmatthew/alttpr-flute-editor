@@ -2,7 +2,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from app import create_app, normalize_db_url
-from tune import TuneError, check_hex, normalize_title
+from services.tune import TuneError, check_hex, normalize_title
 
 ORIG = "E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00"
 H = {"X-Requested-With": "fetch"}
@@ -98,8 +98,16 @@ def test_anonymous(world):
     assert c.get("/api/tracks?scope=pending").status_code == 403
     assert c.put("/api/tracks/1/rating", json={"score": 5}, headers=H).status_code == 401
     assert c.get("/").status_code == 200 and c.get("/hex-format.html").status_code == 200
-    assert c.get("/static/editor.js").status_code == 200 and c.get("/static/library.js").status_code == 200
+    for page, code in (("/library", 200), ("/about", 200), ("/release-notes", 200),
+                       ("/review", 401), ("/admin/users", 401)):
+        r = c.get(page)
+        assert r.status_code == code and b'class="nav"' in r.data, page
+    for js in ("theme", "site", "core", "editor", "editor-page"):
+        assert c.get("/static/%s.js" % js).status_code == 200, js
+    assert c.get("/static/site.css").status_code == 200
     assert c.get("/healthz").get_json() == {"ok": True}
+    assert c.get("/api/audit").status_code == 403
+    assert c.get("/api/tracks?scope=reviewed").status_code == 403
 
 
 def test_first_login_roles_and_bootstrap(world):
@@ -255,3 +263,171 @@ def test_db_url_normalized():
     assert normalize_db_url("postgres://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert normalize_db_url("postgresql://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert normalize_db_url("sqlite:///x.db") == "sqlite:///x.db"
+
+
+def test_lookup(world):
+    _, client = world
+    alice, bob, admin, anon = client("alice"), client("bob"), client("admin"), client()
+    assert anon.get("/api/tracks/lookup?hex=E00D0846AB00").get_json() == {"track": None, "submitted": False, "status": None}
+    assert anon.get("/api/tracks/lookup?hex=nonsense").get_json()["submitted"] is False
+    tid = submit(alice, "Secret").get_json()["id"]
+    compact = ORIG.replace(" ", "")
+    # pending: others learn only that it exists; the author and moderators see it
+    j = bob.get("/api/tracks/lookup?hex=" + compact).get_json()
+    assert j == {"track": None, "submitted": True, "status": None}
+    assert alice.get("/api/tracks/lookup?hex=" + compact).get_json()["status"] == "pending"
+    assert admin.get("/api/tracks/lookup?hex=" + compact).get_json()["track"]["title"] == "Secret"
+    admin.post("/api/tracks/%d/approve" % tid, headers=H)
+    bob.put("/api/tracks/%d/rating" % tid, json={"score": 4}, headers=H)
+    j = bob.get("/api/tracks/lookup?hex=" + compact).get_json()
+    assert j["status"] == "approved" and j["track"]["id"] == tid and j["track"]["my_rating"] == 4
+    assert anon.get("/api/tracks/lookup?hex=" + compact).get_json()["track"]["author"] == "Alice"
+
+
+def test_review_scopes_sorts_and_pending_count(world):
+    _, client = world
+    alice, bob, admin = client("alice"), client("bob"), client("admin")
+    first = submit(alice, "first", "E0 0D 08 46 AB 00").get_json()["id"]
+    second = submit(alice, "second", "E0 0D 08 46 B0 00").get_json()["id"]
+    assert admin.get("/api/me").get_json()["pending_reviews"] == 2
+    assert alice.get("/api/me").get_json()["pending_reviews"] is None
+    old = admin.get("/api/tracks?scope=pending&sort=old").get_json()["tracks"]
+    assert [t["title"] for t in old] == ["first", "second"]
+    assert bob.get("/api/tracks?scope=reviewed").status_code == 403
+    admin.post("/api/tracks/%d/reject" % first, headers=H)
+    admin.post("/api/tracks/%d/approve" % second, headers=H)
+    done = admin.get("/api/tracks?scope=reviewed").get_json()
+    assert done["total"] == 2 and {t["status"] for t in done["tracks"]} == {"approved", "rejected"}
+    assert all(t["reviewed"] for t in done["tracks"])
+    assert admin.get("/api/me").get_json()["pending_reviews"] == 0
+    bob.put("/api/tracks/%d/rating" % second, json={"score": 3}, headers=H)
+    third = submit(bob, "third", "E0 0D 08 46 B2 00").get_json()["id"]
+    admin.post("/api/tracks/%d/approve" % third, headers=H)
+    most = [t["title"] for t in client().get("/api/tracks?sort=most").get_json()["tracks"]]
+    assert most == ["second", "third"]
+
+
+def test_users_detail_and_audit(world):
+    _, client = world
+    alice, admin, bob = client("alice"), client("admin"), client("bob")
+    submit(alice)
+    a_id = uid(alice)
+    admin.post("/api/users/%d/roles" % a_id, json={"role": "moderator", "action": "grant", "reason": "helps out"}, headers=H)
+    u = admin.get("/api/users?q=ali").get_json()["users"][0]
+    assert u["tunes"] == 1 and u["last_login"].endswith("Z")
+    assert bob.get("/api/audit").status_code == 403
+    log = admin.get("/api/audit").get_json()
+    top = log["entries"][0]
+    assert top["action"] == "grant" and top["role"] == "moderator" and top["user"] == "Alice"
+    assert top["actor"] == "Ada" and top["reason"] == "helps out"
+    # first sign-in grants have no actor
+    assert any(e["actor"] is None and e["reason"] == "first sign-in" for e in log["entries"])
+    assert log["total"] == len(admin.get("/api/audit?limit=50").get_json()["entries"])
+
+
+# ---- pages (forms) --------------------------------------------------
+import re
+
+
+def csrf(c, path="/"):
+    m = re.search(rb'name="csrf_token" value="([^"]+)"', c.get(path).data)
+    return m.group(1).decode()
+
+
+def test_pages_render_for_each_role(world):
+    _, client = world
+    alice, admin = client("alice"), client("admin")
+    tid = submit(alice, "Pending one").get_json()["id"]
+    page = alice.get("/").data
+    assert b"Alice" in page and b'href="/review"' not in page and b'href="/admin/users"' not in page
+    assert alice.get("/review").status_code == 403 and alice.get("/admin/users").status_code == 403
+    a = admin.get("/").data
+    assert b'href="/review"' in a and b'<span class="count">1</span>' in a and b'href="/admin/users"' in a
+    r = admin.get("/review")
+    assert r.status_code == 200 and b"Pending one" in r.data
+    assert b"Alice" in admin.get("/admin/users?q=ali").data
+    assert b"Pending one" in alice.get("/library?scope=mine").data
+    assert b"Pending one" not in client().get("/library").data
+    assert client().get("/tracks/%d.ips" % tid).status_code == 404  # not approved yet
+
+
+def test_forms_need_a_token(world):
+    _, client = world
+    alice = client("alice")
+    r = alice.post("/submit", data={"title": "x", "hex": ORIG})
+    assert r.status_code == 400
+    r = alice.post("/submit", data={"title": "x", "hex": ORIG, "csrf_token": "wrong"})
+    assert r.status_code == 400
+
+
+def test_submit_review_rate_delete_through_forms(world):
+    _, client = world
+    alice, bob, admin = client("alice"), client("bob"), client("admin")
+    r = alice.post("/submit", data={"title": "Form tune", "hex": ORIG, "csrf_token": csrf(alice)})
+    assert r.status_code == 302 and r.headers["Location"].startswith("/?t=")
+    tid = alice.get("/api/tracks?scope=mine").get_json()["tracks"][0]["id"]
+    r = admin.post("/review/%d/approve" % tid, data={"csrf_token": csrf(admin), "next": "/review"})
+    assert r.status_code == 302 and r.headers["Location"] == "/review"
+    assert b"Approved" in admin.get("/review").data
+    tok = csrf(bob, "/library")
+    bob.post("/tracks/%d/rate" % tid, data={"score": "4", "csrf_token": tok, "next": "/library"})
+    t = bob.get("/api/tracks").get_json()["tracks"][0]
+    assert t["my_rating"] == 4 and t["ratings"] == 1
+    bob.post("/tracks/%d/rate" % tid, data={"score": "clear", "csrf_token": tok})
+    assert bob.get("/api/tracks").get_json()["tracks"][0]["ratings"] == 0
+    # unsafe "next" values fall back to the library
+    r = bob.post("/tracks/%d/rate" % tid, data={"score": "5", "csrf_token": tok, "next": "//evil.example"})
+    assert r.headers["Location"] == "/library"
+    ips = client().get("/tracks/%d.ips" % tid)
+    assert ips.status_code == 200 and ips.data.startswith(b"PATCH\x0d\x17\x50") and ips.data.endswith(b"EOF")
+    assert "Form-tune.ips" in ips.headers["Content-Disposition"]
+    r = bob.post("/tracks/%d/delete" % tid, data={"csrf_token": tok})
+    assert r.status_code == 302 and b"cannot delete" in bob.get("/library").data
+    alice.post("/tracks/%d/delete" % tid, data={"csrf_token": csrf(alice, "/library")})
+    assert alice.get("/api/tracks?scope=mine").get_json()["total"] == 0
+
+
+def test_library_rows_and_stars(world):
+    _, client = world
+    alice, bob, carol, admin = client("alice"), client("bob"), client("carol"), client("admin")
+    tid = submit(alice, "Star tune").get_json()["id"]
+    admin.post("/api/tracks/%d/approve" % tid, headers=H)
+    for c, score in ((bob, 5), (carol, 4), (admin, 4)):   # average 4.33 -> 4.25 stars
+        c.put("/api/tracks/%d/rating" % tid, json={"score": score}, headers=H)
+    page = client().get("/library").data.decode()
+    # the title opens the tune in the editor; the play/pause button sits beside it
+    assert re.search(r'data-play="[^"]+" data-title="Star tune".*?<a href="/\?t=[0-9A-F]+"[^>]*>Star tune</a>', page, re.S)
+    assert "Open in editor" not in page and 'href="/release-notes"' in page
+    # stars are laid out 5..1: the fifth is a quarter full, the rest full
+    fills = re.findall(r'<span style="--f:(\d+)%"><span>', page)
+    assert fills == ["25", "100", "100", "100", "100"] and "Rated 4.25 out of 5" in page
+    # someone who has not rated sees the average on buttons; a rater sees their own score
+    own = alice.get("/library").data.decode()   # the author cannot rate, so read-only stars too
+    assert '<button type="submit" name="score"' not in own and "your tune" in own
+    # every tune says whether this person may rate it, and why not
+    rate = lambda c: c.get("/api/tracks").get_json()["tracks"][0]["rate"]
+    assert (rate(client()), rate(alice), rate(bob)) == ("signin", "own", "yes")
+    lk = bob.get("/api/tracks/lookup?hex=" + ORIG.replace(" ", "")).get_json()["track"]
+    assert lk["rate"] == "yes" and lk["my_rating"] == 5
+    assert bob.put("/api/tracks/%d/rating" % tid, json={"score": 3}, headers=H).get_json()["my_rating"] == 3
+    b = bob.get("/library").data.decode()
+    assert 'class="stars mine"' in b and b.count('style="--f:100%"') == 3 and ">Author<" in b  # his 3, not the average
+    assert 'name="next" value="/library#t-%d"' % tid in b
+    carol.delete("/api/tracks/%d/rating" % tid, headers=H)
+    c2 = carol.get("/library").data.decode()
+    assert 'class="stars"' in c2 and re.findall(r'name="score" value="\d" style="--f:(\d+)%"', c2) == ["0", "50", "100", "100", "100"]  # bob 3 + admin 4 = 3.5
+
+
+def test_role_form_and_reason(world):
+    _, client = world
+    alice, admin = client("alice"), client("admin")
+    a_id = uid(alice)
+    tok = csrf(admin, "/admin/users")
+    r = admin.post("/admin/users/roles", data={"change": "%d:moderator:grant" % a_id, "reason": "trusted",
+                                               "csrf_token": tok, "next": "/admin/users?q=ali"})
+    assert r.status_code == 302 and r.headers["Location"] == "/admin/users?q=ali"
+    page = admin.get("/admin/users?q=ali").data.decode()
+    assert "Gave the moderator role to Alice." in page and '"trusted"' in page
+    assert admin.post("/admin/users/roles", data={"change": "junk", "csrf_token": tok}).status_code == 302
+    assert client("bob").post("/admin/users/roles", data={"change": "%d:admin:grant" % a_id,
+                                                          "csrf_token": tok}).status_code == 400  # other session's token

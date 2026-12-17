@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Library{% endblock %}
+{% block content %}
+<div class="page">
+<main>
+  <div class="row" style="align-items:baseline;gap:12px">
+    <h1 class="page-title">Library</h1>
+    <span class="small muted">{{ pager.total }} {{ 'tune' if pager.total == 1 else 'tunes' }}{% if scope == 'mine' %} by you{% elif q %} match{% else %} approved{% endif %}</span>
+  </div>
+
+  <form class="row end" method="get" action="/library" style="gap:12px" role="search">
+    <div class="field" style="flex:1 1 320px"><label for="q">Search</label><input class="input" id="q" name="q" type="search" maxlength="60" placeholder="Title or author" value="{{ q }}"></div>
+    <div class="field"><label for="sort">Sort</label>
+      <select class="input" id="sort" name="sort">
+        {% for v, label in [('new', 'Newest'), ('top', 'Top rated'), ('most', 'Most rated')] %}
+        <option value="{{ v }}"{% if sort == v %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if scope == 'mine' %}<input type="hidden" name="scope" value="mine">{% endif %}
+    <button type="submit" class="btn">Search</button>
+    {% if actor %}
+    <div class="seg" role="group" aria-label="Show">
+      <a href="{{ url_for('pages.library', q=q or None, sort=sort if sort != 'new' else None) }}" aria-current="{{ 'true' if scope == 'approved' else 'false' }}">All tunes</a>
+      <a href="{{ url_for('pages.library', q=q or None, sort=sort if sort != 'new' else None, scope='mine') }}" aria-current="{{ 'true' if scope == 'mine' else 'false' }}">My tunes</a>
+    </div>
+    {% endif %}
+  </form>
+
+  <div class="tbl-wrap">
+    <table class="tbl" style="min-width:760px">
+      <thead><tr>
+        <th scope="col" style="width:31%">Tune</th>
+        <th scope="col" style="width:15%">Author</th>
+        <th scope="col" style="width:24%">Rating</th>
+        <th scope="col" style="width:11%">Added</th>
+        <th scope="col" style="width:19%;text-align:right">Actions</th>
+      </tr></thead>
+      <tbody>
+      {% for t in tracks %}
+        {% set own = actor and t.author_id == actor.id %}
+        <tr id="t-{{ t.id }}">
+          <th scope="row">
+            <div class="tt">
+              {{ ui.play_button(t) }}
+              <a href="/?t={{ t.compact }}" title="Open in the editor">{{ t.title }}</a>
+              {% if t.status != 'approved' %}<span class="badge {{ t.status }}">{{ t.status }}</span>{% endif %}
+            </div>
+          </th>
+          <td>{{ t.author }}</td>
+          <td>
+            {% if t.status != 'approved' %}<span class="small muted">Not rated until approved</span>
+            {% else %}{{ ui.stars(t, here ~ '#t-' ~ t.id) }}{% endif %}
+          </td>
+          <td>{{ t.created }}</td>
+          <td>
+            <div class="acts">
+              {% if t.status == 'approved' %}<a class="btn sm" href="/tracks/{{ t.id }}.ips" title="IPS patch for an unheadered US ROM">IPS</a>{% endif %}
+              <button type="button" class="btn sm" data-copy="{{ request.host_url }}?t={{ t.compact }}" data-needs-js hidden>Copy link</button>
+              {% if actor and (actor.can('track.delete_any') or (own and actor.can('track.delete_own'))) %}
+              <details class="confirm">
+                <summary class="btn sm danger">Delete</summary>
+                <form method="post" action="/tracks/{{ t.id }}/delete">
+                  {{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}">
+                  <button type="submit" class="btn sm danger">Confirm delete</button>
+                </form>
+              </details>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muted">
+          {% if q %}No tunes match that search.{% elif scope == 'mine' %}You have not submitted any tunes yet.{% else %}No approved tunes yet.{% endif %}
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="row" style="justify-content:space-between">
+    <p class="hint">{% if not actor %}<a href="/auth/login">Sign in with Discord</a> to rate tunes.{% elif scope == 'mine' %}Your pending tunes show here until a moderator reviews them.{% endif %}</p>
+    {{ ui.pager(pager) }}
+  </div>
+</main>
+</div>
+{% endblock %}

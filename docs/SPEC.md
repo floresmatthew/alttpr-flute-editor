@@ -23,7 +23,7 @@ A browser tool for writing custom tunes for the flute (ocarina) sound effect in 
 - The longer flute tune that plays when the flute is activated (SFX1 `$17` plus `$18`, two voices).
 - Using the 24 bytes of SFX2 `$3E` (planned: enhancement E1, §10).
 - Rearranging the sound-effect block to free more space (planned: enhancement E2, §10).
-- Distributing IPS or BPS patch files.
+- Distributing BPS patch files. (IPS patches of library tunes are generated in the browser; see the editor page.)
 - Storing or transmitting ROM data of any kind.
 
 ---
@@ -68,7 +68,7 @@ A ROM with a 512-byte copier header adds `0x200` to every file offset.
 
 The budget is 21 bytes. The header (2) and end byte (1) leave 18 bytes for notes.
 
-### 2.4 Validation (server, `tune.py`)
+### 2.4 Validation (server, `services/tune.py`)
 
 A submitted tune is valid only if all of these hold:
 - It is 6 to 21 bytes long.
@@ -262,12 +262,17 @@ Image: built locally (linux/arm64) ──push──▶ ECR ◀──pull── B
 alttpr-flute-editor/
 ├── index.html, hex-format.html, README.md   GitHub Pages (static, testing)
 └── server/
-    ├── app.py, models.py, tune.py, schema.sql, requirements.txt
+    ├── app.py, schema.sql, requirements.txt
+    ├── web/        UI layer: routes, forms, API, templates/
+    ├── services/   business layer: auth, tracks, ratings, users, roles, tune.py
+    ├── data/       data layer: models.py, db.py, repositories.py
+    ├── static/     site.css, editor.css, editor.js, core.js, editor-page.js, site.js, theme.js
     ├── Dockerfile, .dockerignore, .env.example, README.md
     ├── deploy/Dockerrun.aws.json
-    ├── static/ index.html, editor.js, library.js, hex-format.html
-    └── tests/test_app.py
+    └── tests/      test_app.py, test_layers.py
 ```
+
+Each layer calls only the one below it: `web` never touches `data`. `tests/test_layers.py` enforces this.
 
 The editor exists twice, at the root and in `server/static/`, until GitHub Pages is retired. Changes must be applied to both.
 
@@ -335,7 +340,7 @@ Let tunes use SFX2 `$3E`'s space by turning the flute's accompaniment off.
 - **Editor:** the toggle, the budget that follows it, and the extra writes in Patch ROM.
 - **Share links:** carry the mode, for example `&acc=0`, or infer "off" from any tune over 21 bytes.
 - **Server:**
-  - **Length limit:** raise the cap to 45 in `tune.py` and in the `tracks.byte_len` check.
+  - **Length limit:** raise the cap to 45 in `services/tune.py` and in the `tracks.byte_len` check.
   - **Mode column:** add an `accompaniment` boolean to `tracks`, which is the first schema change that needs a migration.
   - **Validation:** a tune over 21 bytes requires accompaniment off.
 - **Docs page:** describe both layouts and the `0xD0C60` byte.

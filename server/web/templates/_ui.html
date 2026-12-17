@@ -1,0 +1,52 @@
+{# Small pieces shared by the pages. #}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro pager(p) %}
+{% if p.pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if p.page > 1 %}<a class="btn sm" href="{{ page_url(p.page - 1) }}">← Previous</a>{% endif %}
+  <span class="small muted">Page {{ p.page }} of {{ p.pages }}</span>
+  {% if p.page < p.pages %}<a class="btn sm" href="{{ page_url(p.page + 1) }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
+
+{# Play/pause button. site.js swaps the icon while it plays; without JavaScript it stays hidden. #}
+{% macro play_button(t, big=false) %}
+<button type="button" class="play{% if big %} big{% endif %}" data-play="{{ t.hex }}" data-title="{{ t.title }}" aria-label="Play {{ t.title }}" data-needs-js hidden><svg width="{{ 18 if big else 12 }}" height="{{ 18 if big else 12 }}" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z"/></svg></button>
+{% endmacro %}
+
+{# Rating block: five stars plus the average. Each star gets --f, how much of it is filled.
+   Someone who may rate (t.rate == "yes") gets buttons; once they have rated, the stars show
+   their own rating in the "mine" color, otherwise the average to the nearest quarter star.
+   site.js builds the same markup (FluteStars) and rates without a page reload. #}
+{% macro stars(t, next) %}
+{% set avg = ((t.rating or 0) * 4)|round / 4 %}
+{% set mine = t.my_rating or 0 %}
+<div class="rating" data-track="{{ t.id }}">
+{% if t.rate == 'yes' %}
+  <form method="post" action="/tracks/{{ t.id }}/rate" class="rate">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ next }}">
+    <span class="stars{% if mine %} mine{% endif %}" role="group" aria-label="Your rating for {{ t.title }}">
+      {%- for n in [5, 4, 3, 2, 1] %}{% set f = (1 if mine >= n else 0) if mine else [[avg - n + 1, 0]|max, 1]|min %}
+      <button type="submit" name="score" value="{{ n }}" style="--f:{{ (f * 100)|int }}%" aria-label="Rate {{ n }} {{ 'star' if n == 1 else 'stars' }}" title="Rate {{ n }}" aria-pressed="{{ 'true' if mine == n else 'false' }}"><span>★</span></button>
+      {%- endfor %}
+    </span>
+    {% if mine %}<button type="submit" name="score" value="clear" class="linkbtn small clear">Clear</button>{% endif %}
+  </form>
+{% else %}
+  <span class="stars" role="img" aria-label="{{ 'Rated %g out of 5'|format(avg) if t.ratings else 'Not rated yet' }}">
+    {%- for n in [5, 4, 3, 2, 1] %}<span style="--f:{{ ([[avg - n + 1, 0]|max, 1]|min * 100)|int }}%"><span>★</span></span>{% endfor -%}
+  </span>
+{% endif %}
+  <span class="small muted note">{% if t.ratings %}<span title="Average of {{ t.ratings }} {{ 'rating' if t.ratings == 1 else 'ratings' }}">{{ '%.1f'|format(t.rating) }} ({{ t.ratings }})</span>{% else %}No ratings{% endif %}{% if t.rate == 'own' %} · your tune{% endif %}</span>
+</div>
+{% endmacro %}
+
+{% macro denied_notice(message, signed_in) %}
+<div class="notice">
+  {% if signed_in %}{{ message }}
+  {% else %}{{ message }} <a href="/auth/login">Sign in with Discord</a> if you are one.{% endif %}
+</div>
+{% endmacro %}

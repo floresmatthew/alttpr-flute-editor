@@ -9,7 +9,10 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY app.py models.py tune.py ./
+COPY app.py ./
+COPY data ./data
+COPY services ./services
+COPY web ./web
 COPY static ./static
 
 RUN useradd --system --uid 10001 --no-create-home app

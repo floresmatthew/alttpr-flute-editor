@@ -1,0 +1,192 @@
+"""Repositories: every query lives here. They return model objects to the service layer,
+which turns them into plain data before anything reaches the web layer."""
+from sqlalchemy import func, or_, select
+
+from .models import (ROLES, Permission, Rating, Role, RoleAudit, Track, User, UserRole, role_permissions,
+                     utcnow)
+
+
+def _like(q):
+    return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+class UserRepo:
+    def __init__(self, s):
+        self.s = s
+
+    def get(self, user_id):
+        return self.s.get(User, user_id)
+
+    def by_discord_id(self, discord_id):
+        return self.s.scalar(select(User).where(User.discord_id == discord_id))
+
+    def add(self, discord_id, name):
+        u = User(discord_id=discord_id, display_name=name)
+        self.s.add(u)
+        return u
+
+    def record_login(self, user, name):
+        user.display_name = name
+        user.last_login_at = utcnow()
+
+    def search(self, q, limit):
+        stmt = select(User).order_by(User.display_name).limit(limit)
+        if q:
+            conds = [User.display_name.ilike(_like(q), escape="\\")]
+            if q.isdigit():
+                conds.append(User.discord_id == int(q))
+            stmt = stmt.where(or_(*conds))
+        return self.s.scalars(stmt).all()
+
+    def names(self, ids):
+        ids = [i for i in ids if i]
+        if not ids:
+            return {}
+        return dict(self.s.execute(select(User.id, User.display_name).where(User.id.in_(ids))).all())
+
+
+class RoleRepo:
+    def __init__(self, s):
+        self.s = s
+
+    @staticmethod
+    def all_names():
+        return sorted(ROLES)
+
+    def by_name(self, name):
+        return self.s.scalar(select(Role).where(Role.name == name))
+
+    def names_for_user(self, user_id):
+        return sorted(r[0] for r in self.s.execute(
+            select(Role.name).join(UserRole, UserRole.role_id == Role.id).where(UserRole.user_id == user_id)))
+
+    def permissions_for_user(self, user_id):
+        rows = self.s.execute(
+            select(Permission.name)
+            .join(role_permissions, role_permissions.c.permission_id == Permission.id)
+            .join(UserRole, UserRole.role_id == role_permissions.c.role_id)
+            .where(UserRole.user_id == user_id))
+        return {r[0] for r in rows}
+
+    def assignment(self, user_id, role_id):
+        return self.s.get(UserRole, (user_id, role_id))
+
+    def assign(self, user_id, role_id, granted_by):
+        self.s.add(UserRole(user_id=user_id, role_id=role_id, granted_by=granted_by))
+
+    def unassign(self, assignment):
+        self.s.delete(assignment)
+
+
+class TrackRepo:
+    def __init__(self, s):
+        self.s = s
+
+    def get(self, track_id):
+        return self.s.get(Track, track_id)
+
+    def get_for_update(self, track_id):
+        """Locks the row so concurrent votes keep rating_sum and rating_count in step."""
+        return self.s.scalar(select(Track).where(Track.id == track_id).with_for_update())
+
+    def by_hex(self, hex_text):
+        return self.s.scalar(select(Track).where(Track.hex == hex_text))
+
+    def add(self, user_id, title, hex_text, byte_len):
+        t = Track(user_id=user_id, title=title, hex=hex_text, byte_len=byte_len, status="pending",
+                  rating_sum=0, rating_count=0)
+        self.s.add(t)
+        return t
+
+    def delete(self, track):
+        self.s.delete(track)
+
+    def set_review(self, track, status, reviewer_id):
+        track.status = status
+        track.reviewed_at = utcnow()
+        track.reviewed_by = reviewer_id
+
+    def count(self, status=None, user_id=None, since=None):
+        stmt = select(func.count()).select_from(Track)
+        if status:
+            stmt = stmt.where(Track.status == status)
+        if user_id is not None:
+            stmt = stmt.where(Track.user_id == user_id)
+        if since is not None:
+            stmt = stmt.where(Track.created_at > since)
+        return self.s.scalar(stmt)
+
+    def counts_by_user(self, user_ids):
+        if not user_ids:
+            return {}
+        return dict(self.s.execute(select(Track.user_id, func.count()).where(
+            Track.user_id.in_(user_ids)).group_by(Track.user_id)).all())
+
+    def search(self, *, status=None, reviewed=False, user_id=None, q="", order="new", limit=25, offset=0,
+               prior=(3, 5)):
+        """Returns (tracks, total). `order` is one of new, old, top, most, reviewed."""
+        conds = []
+        if status:
+            conds.append(Track.status == status)
+        if reviewed:
+            conds.extend([Track.status != "pending", Track.reviewed_at.is_not(None)])
+        if user_id is not None:
+            conds.append(Track.user_id == user_id)
+        if q:
+            conds.append(or_(Track.title.ilike(_like(q), escape="\\"), User.display_name.ilike(_like(q), escape="\\")))
+        if order == "top":
+            mean, weight = prior
+            score = (Track.rating_sum + mean * weight) * 1.0 / (Track.rating_count + weight)
+            by = (score.desc(), Track.rating_count.desc(), Track.id.desc())
+        elif order == "most":
+            by = (Track.rating_count.desc(), Track.id.desc())
+        elif order == "old":
+            by = (Track.created_at.asc(), Track.id.asc())
+        elif order == "reviewed":
+            by = (Track.reviewed_at.desc(), Track.id.desc())
+        else:
+            by = (Track.created_at.desc(), Track.id.desc())
+        base = select(Track).join(User, User.id == Track.user_id).where(*conds)
+        total = self.s.scalar(select(func.count()).select_from(base.subquery()))
+        rows = self.s.scalars(base.order_by(*by).limit(limit).offset(offset)).all()
+        return rows, total
+
+
+class RatingRepo:
+    def __init__(self, s):
+        self.s = s
+
+    def get(self, user_id, track_id):
+        return self.s.get(Rating, (user_id, track_id))
+
+    def add(self, user_id, track_id, score):
+        self.s.add(Rating(user_id=user_id, track_id=track_id, score=score))
+
+    def update(self, rating, score):
+        rating.score = score
+        rating.updated_at = utcnow()
+
+    def delete(self, rating):
+        self.s.delete(rating)
+
+    def scores(self, user_id, track_ids):
+        if not track_ids:
+            return {}
+        return dict(self.s.execute(select(Rating.track_id, Rating.score).where(
+            Rating.user_id == user_id, Rating.track_id.in_(track_ids))).all())
+
+
+class AuditRepo:
+    def __init__(self, s):
+        self.s = s
+
+    def add(self, user_id, role_id, action, actor_id, reason):
+        self.s.add(RoleAudit(user_id=user_id, role_id=role_id, action=action, actor_id=actor_id, reason=reason))
+
+    def page(self, limit, offset):
+        """Returns ([(entry, role_name)], total), newest first."""
+        total = self.s.scalar(select(func.count()).select_from(RoleAudit))
+        rows = self.s.execute(select(RoleAudit, Role.name).join(Role, Role.id == RoleAudit.role_id)
+                              .order_by(RoleAudit.created_at.desc(), RoleAudit.id.desc())
+                              .limit(limit).offset(offset)).all()
+        return [(a, name) for a, name in rows], total

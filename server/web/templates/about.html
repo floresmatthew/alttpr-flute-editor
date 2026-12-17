@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}About{% endblock %}
+{% block head %}
+<style>
+.prose{max-width:720px;display:flex;flex-direction:column;gap:14px;font-size:16px;line-height:1.6}
+.prose h2{margin:12px 0 0;font-size:19px}
+.prose p,.prose ul{margin:0}
+.prose li{margin:4px 0}
+</style>
+{% endblock %}
+{% block content %}
+<div class="page narrow">
+<main class="prose">
+  <h1 class="page-title">About Flute Library</h1>
+  <p>Flute Library is a tool for writing your own tune for the flute sound effect in <em>The Legend of Zelda: A Link to the Past</em>, and a place to share those tunes with other players.</p>
+
+  <h2>What you can do</h2>
+  <ul>
+    <li><strong>Write a tune</strong> on the staff in the <a href="/">editor</a>. It has to fit in the 21 bytes the game sets aside for the flute sound, and the editor shows how many bytes you have left.</li>
+    <li><strong>Patch your own ROM</strong> in the browser. Your ROM file is read in your browser tab and is never uploaded.</li>
+    <li><strong>Copy the hex or a link</strong> to share a tune anywhere, or load a tune from its hex.</li>
+    <li><strong>Browse the <a href="/library">library</a></strong>, play tunes, and open any of them in the editor. Tunes in the library can also be downloaded as an IPS patch.</li>
+    <li><strong>Sign in with Discord</strong> to submit your tunes and rate other people's. A moderator approves each tune before it shows in the library.</li>
+  </ul>
+
+  <h2>How the bytes work</h2>
+  <p>The <a href="/hex-format.html">documentation</a> explains the byte format, with a worked example, a pitch table and the ROM offsets.</p>
+
+  <h2>Good to know</h2>
+  <ul>
+    <li>Patching is tested on the US version of the game. Test every patched ROM in an emulator before you use it.</li>
+    <li>Playback in the editor is close to the game but not exact.</li>
+    <li>Signing in shares only your Discord name and ID with this site.</li>
+  </ul>
+</main>
+</div>
+{% endblock %}

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Flute Library{% endblock %} · Flute Library</title>
+<script src="/static/theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/site.css">
+{% block head %}{% endblock %}
+</head>
+<body data-page="{{ page|default('') }}">
+<nav class="nav" aria-label="Main">
+  <a class="brand" href="/">Flute Library</a>
+  <div class="links">
+    <a href="/"{% if page == 'editor' %} aria-current="page"{% endif %}>Editor</a>
+    <a href="/library"{% if page == 'library' %} aria-current="page"{% endif %}>Library</a>
+    <details><summary>Help <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></summary>
+      <div class="pop">
+        <a href="/about"{% if page == 'about' %} aria-current="page"{% endif %}>About</a>
+        <a href="/hex-format.html"{% if page == 'docs' %} aria-current="page"{% endif %}>Documentation<span>How the hex works</span></a>
+        <a href="/release-notes"{% if page == 'releases' %} aria-current="page"{% endif %}>Release notes<span>What changed and when</span></a>
+      </div>
+    </details>
+    {% if actor and actor.can('track.review') %}
+    <a href="/review"{% if page == 'review' %} aria-current="page"{% endif %}>Review{% if pending_reviews %} <span class="count">{{ pending_reviews }}</span>{% endif %}</a>
+    {% endif %}
+    {% if actor and actor.can('user.manage_roles') %}
+    <a href="/admin/users"{% if page == 'users' %} aria-current="page"{% endif %}>Users</a>
+    {% endif %}
+  </div>
+  <button type="button" class="theme-btn" id="themeBtn" hidden>Dark</button>
+  <div class="auth">
+    {% if actor %}
+      <span class="who">{{ actor.name }}</span>
+      {% if actor.top_role %}<span class="role">{{ actor.top_role }}</span>{% endif %}
+      <form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
+    {% else %}
+      <a class="signin" href="/auth/login">Sign in with Discord</a>
+    {% endif %}
+  </div>
+</nav>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages or login_failed %}
+<div class="flashes" role="status">
+  {% if login_failed %}<p class="flash err">Discord sign-in failed. Try again.</p>{% endif %}
+  {% for cat, msg in messages %}<p class="flash {{ cat }}">{{ msg }}</p>{% endfor %}
+</div>
+{% endif %}
+{% endwith %}
+
+{% block content %}{% endblock %}
+
+<script src="/static/core.js"></script>
+<script src="/static/site.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

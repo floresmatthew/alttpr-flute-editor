@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Review queue{% endblock %}
+{% block content %}
+<div class="page narrow">
+<main>
+  <div class="row">
+    <h1 class="page-title grow">Review queue</h1>
+    {% if not denied %}
+    <div class="seg" role="group" aria-label="Show">
+      <a href="/review" aria-current="{{ 'true' if tab == 'pending' else 'false' }}">Pending ({{ pending_reviews or 0 }})</a>
+      <a href="/review?tab=done" aria-current="{{ 'true' if tab == 'done' else 'false' }}">Recently reviewed</a>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if denied %}
+    {{ ui.denied_notice(denied, signed_in) }}
+  {% else %}
+    {% if tab == 'pending' %}<p class="hint">Oldest first. Listen before you decide. Approved tunes appear in the library and on the editor page right away.</p>{% endif %}
+    <div style="display:flex;flex-direction:column;gap:12px">
+    {% for t in tracks %}
+      <article class="card sub-card">
+        {{ ui.play_button(t, big=true) }}
+        <div class="body">
+          <div class="row" style="align-items:baseline">
+            <h2>{{ t.title }}</h2>
+            <span class="small muted">by {{ t.author }} · submitted {{ t.created }} · {{ t.bytes }} bytes{% if t.reviewed %} · reviewed {{ t.reviewed }}{% endif %}</span>
+            {% if t.status != 'pending' %}<span class="badge {{ t.status }}">{{ t.status }}</span>{% endif %}
+          </div>
+          <code class="hex">{{ t.hex }}</code>
+        </div>
+        <div class="row">
+          <a class="btn" href="/?t={{ t.compact }}">Open in editor</a>
+          {% if t.status != 'rejected' %}
+          <form method="post" action="/review/{{ t.id }}/reject">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}"><button type="submit" class="btn danger">Reject</button></form>
+          {% endif %}
+          {% if t.status != 'approved' %}
+          <form method="post" action="/review/{{ t.id }}/approve">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}"><button type="submit" class="btn primary">Approve</button></form>
+          {% endif %}
+        </div>
+      </article>
+    {% else %}
+      <div class="notice">{% if tab == 'pending' %}Nothing to review. New submissions show up here, and as a count on Review in the menu.{% else %}Nothing has been reviewed yet.{% endif %}</div>
+    {% endfor %}
+    </div>
+    <div class="row" style="justify-content:flex-end">{{ ui.pager(pager) }}</div>
+  {% endif %}
+</main>
+</div>
+{% endblock %}
