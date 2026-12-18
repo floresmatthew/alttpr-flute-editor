@@ -45,6 +45,14 @@ def submit():
     return jsonify(services().tracks.submit(actor(), b.get("title"), b.get("hex"))), 201
 
 
+@bp.patch("/tracks/<int:track_id>")
+def update(track_id):
+    b = body()
+    if b is None:
+        return bad_json()
+    return jsonify(services().tracks.update(actor(), track_id, b.get("title"), b.get("hex")))
+
+
 @bp.post("/tracks/<int:track_id>/approve")
 def approve(track_id):
     return jsonify(services().tracks.review(actor(), track_id, "approve"))

@@ -76,6 +76,7 @@ a{color:var(--accent-ink)}
 .muted{color:var(--muted)}
 .small{font-size:13px}
 .hint{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
+.hint.err{color:var(--danger)}
 .eyebrow{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.05em;text-transform:uppercase}
 .status{min-height:20px;margin:0;font-size:14px;color:var(--muted)}
 .status.err{color:var(--danger)}

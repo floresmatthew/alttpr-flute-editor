@@ -104,13 +104,15 @@ INSERT INTO permissions (name, description) VALUES
   ('track.delete_own', 'Delete own tracks'),
   ('track.review', 'Approve or reject tracks'),
   ('track.delete_any', 'Delete any track'),
-  ('user.manage_roles', 'Grant and revoke roles');
+  ('user.manage_roles', 'Grant and revoke roles'),
+  ('track.edit_own', 'Edit the title and notes of own tracks'),
+  ('track.edit_any', 'Edit the title and notes of any track');
 INSERT INTO roles (name, description) VALUES
   ('member', 'Default for anyone who signs in'),
   ('moderator', 'Reviews submissions'),
   ('admin', 'Manages roles');
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON
-  (r.name = 'member' AND p.name IN ('track.submit', 'track.rate', 'track.delete_own')) OR
-  (r.name = 'moderator' AND p.name IN ('track.submit', 'track.rate', 'track.delete_own', 'track.review', 'track.delete_any')) OR
-  (r.name = 'admin' AND p.name IN ('track.submit', 'track.rate', 'track.delete_own', 'track.review', 'track.delete_any', 'user.manage_roles'));
+  (r.name = 'member' AND p.name IN ('track.submit', 'track.rate', 'track.delete_own', 'track.edit_own')) OR
+  (r.name = 'moderator' AND p.name IN ('track.submit', 'track.rate', 'track.delete_own', 'track.edit_own', 'track.review', 'track.delete_any')) OR
+  (r.name = 'admin');

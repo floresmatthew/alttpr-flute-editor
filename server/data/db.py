@@ -78,11 +78,13 @@ class Database:
                         conn.execute(text("SELECT pg_advisory_xact_lock(7311)"))
                     Base.metadata.create_all(conn)
                     have_p = {r.name: r.id for r in conn.execute(select(Permission.name, Permission.id))}
+                    added = set()
                     for name, desc in PERMISSIONS.items():
                         if name not in have_p:
                             have_p[name] = conn.execute(
                                 Permission.__table__.insert().values(name=name, description=desc).returning(Permission.id)
                             ).scalar_one()
+                            added.add(name)
                     have_r = {r.name: r.id for r in conn.execute(select(Role.name, Role.id))}
                     for name, (desc, perms) in ROLES.items():
                         if name not in have_r:
@@ -90,6 +92,13 @@ class Database:
                                 Role.__table__.insert().values(name=name, description=desc).returning(Role.id)
                             ).scalar_one()
                             conn.execute(role_permissions.insert(), [{"role_id": rid, "permission_id": have_p[p]} for p in perms])
+                        else:
+                            # A permission new to this database goes to the existing roles that list it.
+                            # (Only new ones, so a link someone removed by hand is not put back.)
+                            new = [p for p in perms if p in added]
+                            if new:
+                                conn.execute(role_permissions.insert(),
+                                             [{"role_id": have_r[name], "permission_id": have_p[p]} for p in new])
                 return
             except Exception as e:
                 if attempt == 4:

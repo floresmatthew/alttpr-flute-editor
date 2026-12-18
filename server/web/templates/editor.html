@@ -54,8 +54,19 @@
         <div id="libRating"></div>
         <span class="hint" id="libHint"></span>
       </div>
+      <button type="button" class="btn" id="editBtn" hidden>Edit</button>
     </div>
   </section>
+  {# Editing an existing tune: the staff and this title change that tune until Save or Cancel. #}
+  <form class="card accent" id="editBox" aria-labelledby="editH" hidden>
+    <h2 id="editH">Editing your tune</h2>
+    <div class="row end">
+      <div class="field" style="flex:1 1 280px"><input class="input" id="editTitle" type="text" maxlength="60" placeholder="Title" aria-label="Title" required></div>
+      <button type="button" class="btn" id="editCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="editSave">Save changes</button>
+    </div>
+    <p class="hint" id="editHint">Change the notes on the staff and the title here, then Save. Cancel puts the tune back as it was.</p>
+  </form>
 
   <section class="card" aria-labelledby="edH">
     <div class="row">

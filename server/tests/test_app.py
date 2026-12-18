@@ -136,7 +136,7 @@ def test_anonymous(world):
     assert c.get("/api/tracks?scope=pending").status_code == 403
     assert c.put("/api/tracks/1/rating", json={"score": 5}, headers=H).status_code == 401
     assert c.get("/").status_code == 200 and c.get("/hex-format.html").status_code == 200
-    for page, code in (("/library", 200), ("/about", 200), ("/release-notes", 200),
+    for page, code in (("/library", 200), ("/about", 200), ("/release-notes", 200), ("/roadmap", 200),
                        ("/review", 401), ("/admin/users", 401)):
         r = c.get(page)
         assert r.status_code == code and b'class="nav"' in r.data, page
@@ -152,7 +152,7 @@ def test_first_login_roles_and_bootstrap(world):
     _, client = world
     a = client("alice").get("/api/me").get_json()
     assert a["user"]["name"] == "Alice" and a["roles"] == ["member"]
-    assert set(a["permissions"]) == {"track.submit", "track.rate", "track.delete_own"}
+    assert set(a["permissions"]) == {"track.submit", "track.rate", "track.delete_own", "track.edit_own"}
     ad = client("admin").get("/api/me").get_json()
     assert ad["roles"] == ["admin", "member"] and "user.manage_roles" in ad["permissions"]
 
@@ -278,7 +278,8 @@ def test_sign_in_lasts_30_days_from_last_visit(world):
     from datetime import datetime, timezone
     app, client = world
     c = app.test_client()
-    c.get("/auth/login")
+    go = c.get("/auth/login").headers.get("Location", "")
+    assert go.startswith("https://discord.com/oauth2/authorize?") and "prompt=none" in go
     with c.session_transaction() as s:
         state = s["oauth_state"]
     cookie = c.get("/auth/callback?code=alice&state=%s" % state).headers.get("Set-Cookie", "")
@@ -491,3 +492,74 @@ def test_role_form_and_reason(world):
     assert admin.post("/admin/users/roles", data={"change": "junk", "csrf_token": tok}).status_code == 302
     assert client("bob").post("/admin/users/roles", data={"change": "%d:admin:grant" % a_id,
                                                           "csrf_token": tok}).status_code == 400  # other session's token
+
+
+# ---- editing a tune ----------------------------------------------------
+NEW = "E0 0D 08 46 AB B0 B2 00"
+
+
+def edit_tune(c, tid, title="Edited", hx=NEW):
+    return c.patch("/api/tracks/%d" % tid, json={"title": title, "hex": hx}, headers=H)
+
+
+def test_author_edits_own_tune_in_place(world):
+    _, client = world
+    alice, bob, admin = client("alice"), client("bob"), client("admin")
+    tid = submit(alice, "First").get_json()["id"]
+    assert alice.get("/api/tracks/lookup?hex=" + ORIG).get_json()["track"]["edit"] is True
+    r = edit_tune(alice, tid, "  Second  ", NEW)
+    assert r.status_code == 200
+    t = r.get_json()
+    assert t["id"] == tid and t["title"] == "Second" and t["hex"] == NEW and t["status"] == "pending"
+    assert alice.get("/api/tracks/lookup?hex=" + ORIG).get_json()["submitted"] is False   # old notes are free again
+    # approved stays approved, and ratings stay
+    admin.post("/api/tracks/%d/approve" % tid, headers=H)
+    bob.put("/api/tracks/%d/rating" % tid, json={"score": 4}, headers=H)
+    t = edit_tune(alice, tid, "Third", ORIG).get_json()
+    assert t["status"] == "approved" and t["ratings"] == 1 and t["rating"] == 4
+    assert bob.get("/api/tracks/lookup?hex=" + ORIG).get_json()["track"]["edit"] is False
+
+
+def test_who_may_edit(world):
+    _, client = world
+    alice, bob, admin = client("alice"), client("bob"), client("admin")
+    tid = submit(alice).get_json()["id"]
+    assert edit_tune(client(), tid).status_code == 401
+    assert edit_tune(bob, tid).status_code == 403
+    assert edit_tune(admin, tid, "By the admin").status_code == 200   # admins may edit anyone's
+    assert edit_tune(alice, 9999).status_code == 404
+    assert edit_tune(alice, tid, "", NEW).status_code == 400            # still validated
+    assert edit_tune(alice, tid, "x", "E0 0D 08 46 90 00").status_code == 400
+    other = submit(bob, "Bob's", "E0 0D 08 46 B0 00").get_json()["id"]
+    assert edit_tune(alice, tid, "Clash", "E0 0D 08 46 B0 00").status_code == 409   # notes already taken
+    assert other
+
+
+def test_editing_a_rejected_tune_sends_it_back_to_review(world):
+    _, client = world
+    alice, admin = client("alice"), client("admin")
+    tid = submit(alice).get_json()["id"]
+    admin.post("/api/tracks/%d/reject" % tid, headers=H)
+    t = edit_tune(alice, tid).get_json()
+    assert t["status"] == "pending" and t["reviewed"] is None
+
+
+def test_new_permissions_reach_existing_roles(tmp_path):
+    if DB_URL:
+        pytest.skip("uses its own SQLite file")
+    from sqlalchemy import create_engine, text
+    url = "sqlite:///" + str(tmp_path / "old.db")
+    cfg = {"SECRET_KEY": "t", "DATABASE_URL": url, "COOKIE_SECURE": False}
+    create_app(cfg)
+    eng = create_engine(url)
+    with eng.begin() as c:   # a database from before editing existed
+        c.execute(text("DELETE FROM role_permissions WHERE permission_id IN "
+                       "(SELECT id FROM permissions WHERE name LIKE 'track.edit_%')"))
+        c.execute(text("DELETE FROM permissions WHERE name LIKE 'track.edit_%'"))
+    create_app(cfg)
+    with eng.connect() as c:
+        rows = c.execute(text("SELECT r.name, p.name FROM role_permissions rp JOIN roles r ON r.id = rp.role_id "
+                              "JOIN permissions p ON p.id = rp.permission_id WHERE p.name LIKE 'track.edit_%'")).all()
+    eng.dispose()
+    assert sorted(rows) == [("admin", "track.edit_any"), ("admin", "track.edit_own"),
+                            ("member", "track.edit_own"), ("moderator", "track.edit_own")]

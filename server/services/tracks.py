@@ -33,9 +33,16 @@ def rate_state(actor, t):
     return "yes" if actor.can("track.rate") else "blocked"
 
 
+def can_edit(actor, t):
+    """Authors may edit their own tunes; admins may edit any."""
+    if actor is None:
+        return False
+    return actor.can("track.edit_any") or (t.user_id == actor.id and actor.can("track.edit_own"))
+
+
 def track_dict(t, my_score=None, actor=None):
     """The plain form of a tune that leaves the service layer. "rate" says whether the actor may
-    rate it (see rate_state)."""
+    rate it (see rate_state); "edit" whether they may change its title and notes."""
     avg = round(t.rating_sum / t.rating_count, 2) if t.rating_count else None
     return {
         "id": t.id,
@@ -50,6 +57,7 @@ def track_dict(t, my_score=None, actor=None):
         "ratings": t.rating_count,
         "my_rating": my_score,
         "rate": rate_state(actor, t),
+        "edit": can_edit(actor, t),
         "created": t.created_at.strftime("%Y-%m-%d"),
         "reviewed": t.reviewed_at.strftime("%Y-%m-%d") if t.reviewed_at else None,
     }
@@ -149,6 +157,38 @@ class TrackService:
                 raise ServiceError("That exact tune has already been submitted.", "conflict")
             t = uow.tracks.get(t.id)
             return track_dict(t, None, actor)
+
+    def update(self, actor, track_id, title, hex_text):
+        """Change a tune's title and notes. It keeps its id, status and ratings, except that a
+        rejected tune goes back to the review queue."""
+        try:
+            title = tune.normalize_title(title)
+            hex_text, _ = tune.check_hex(hex_text)
+        except tune.TuneError as e:
+            raise ServiceError(str(e))
+        if actor is None:
+            raise sign_in_needed("Sign in with Discord to edit.")
+        with self._db.unit() as uow:
+            t = uow.tracks.get(track_id)
+            if not t:
+                raise not_found()
+            if not can_edit(actor, t):
+                raise forbidden("You cannot edit this tune.")
+            other = uow.tracks.by_hex(hex_text)
+            if other and other.id != t.id:
+                raise ServiceError("That exact tune is already in the library or waiting for review.", "conflict")
+            if t.status == "rejected":
+                if uow.tracks.count(status="pending", user_id=t.user_id) >= MAX_PENDING_PER_USER:
+                    raise ServiceError("There are already %d tunes by this author waiting for review." % MAX_PENDING_PER_USER, "rate_limited")
+                uow.tracks.reopen(t)
+            uow.tracks.set_tune(t, title, hex_text, len(hex_text.split()))
+            try:
+                uow.commit()
+            except DuplicateError:
+                raise ServiceError("That exact tune is already in the library or waiting for review.", "conflict")
+            t = uow.tracks.get(t.id)
+            r = uow.ratings.get(actor.id, t.id)
+            return track_dict(t, r.score if r else None, actor)
 
     def review(self, actor, track_id, decision):
         """decision is "approve" or "reject"."""

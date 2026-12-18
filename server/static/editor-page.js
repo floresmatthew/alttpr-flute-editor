@@ -6,12 +6,19 @@
 var C=window.FluteCore, F=window.Flute, $=function(id){return document.getElementById(id)};
 var canSubmit=$('shareBox').getAttribute('data-can-submit')==='1';
 var lastHex=null, timer=0, reqId=0;
+var current=null;   /* the library or submitted tune now on the staff, when it is one */
+var editing=null;   /* while editing: {track, hex, title} as they were when Edit was pressed */
+var EDIT_HINT=$('editHint').textContent;
 
 function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error('Request failed');return r.json()})}
 
 function show(state,info){
+  current=state==='new'?null:info.track;
+  $('editBox').hidden=true;
   $('shareBox').hidden=state!=='new';
   $('libBox').hidden=state==='new';
+  $('editBtn').hidden=!(current&&current.edit);
+  if(current&&current.edit)$('editBtn').textContent=meId!==null&&current.author_id!==meId?'Edit as admin':'Edit';
   var ips=$('ips');ips.hidden=state!=='approved';
   if(state==='new'){
     var n=F.noteCount(),over=F.overBudget();
@@ -57,6 +64,7 @@ function lookup(hex){
   },function(){if(id===reqId)show('new')});
 }
 F.onChange(function(hex,over,n){
+  if(editing){syncEdit();return}   /* while editing, the staff belongs to the tune being edited */
   if(hex===lastHex){if(!$('shareBox').hidden)show('new');return}
   lastHex=hex;clearTimeout(timer);
   if(over||!n){reqId++;show('new');return}
@@ -68,11 +76,56 @@ $('shareBox').addEventListener('submit',function(e){
   $('submitHex').value=F.hex();
 });
 
+/* ---- editing a tune in place ---- */
+function syncEdit(){
+  var n=F.noteCount(),over=F.overBudget(),hint=$('editHint');
+  var changed=F.hex()!==editing.hex||$('editTitle').value.trim()!==editing.title;
+  $('editSave').disabled=!n||over||!changed||!$('editTitle').value.trim();
+  hint.className='hint';
+  hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the 21-byte limit. Shorten it before you save.':EDIT_HINT;
+}
+function startEdit(){
+  if(!current||!current.edit)return;
+  clearTimeout(timer);reqId++;   /* a lookup still on its way must not swap the boxes back */
+  editing={track:current,hex:F.hex(),title:current.title};
+  var mine=meId!==null&&current.author_id===meId;
+  $('editH').textContent=mine?'Editing your tune':'Editing '+current.author+'\u2019s tune';
+  $('editTitle').value=current.title;
+  $('libBox').hidden=true;$('shareBox').hidden=true;$('editBox').hidden=false;
+  syncEdit();$('editTitle').focus();
+}
+function stopEdit(hex){
+  editing=null;$('editBox').hidden=true;lastHex=null;
+  if(hex&&F.hex()!==hex)F.load(hex);   /* the staff's onChange then looks the tune up again */
+  else{lastHex=F.hex();lookup(F.hex())}
+}
+$('editBtn').onclick=startEdit;
+$('editTitle').oninput=syncEdit;
+$('editCancel').onclick=function(){stopEdit(editing.hex)};
+$('editBox').addEventListener('submit',function(e){
+  e.preventDefault();
+  if($('editSave').disabled)return;
+  var id=editing.track.id,hint=$('editHint');
+  $('editSave').disabled=true;
+  fetch('/api/tracks/'+id,{method:'PATCH',credentials:'same-origin',
+    headers:{'Content-Type':'application/json','X-Requested-With':'fetch'},
+    body:JSON.stringify({title:$('editTitle').value,hex:F.hex()})
+  }).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Saving failed.');return j})})
+  .then(function(t){
+    history.replaceState(null,'','/?t='+t.compact);
+    stopEdit();
+  },function(err){hint.textContent=err.message;hint.className='hint err';$('editSave').disabled=false});
+});
+
 /* Sidebar titles are links to /?t=…; with the editor running, load them in place instead. */
 Array.prototype.forEach.call(document.querySelectorAll('[data-load-hex]'),function(a){
   a.addEventListener('click',function(e){
     if(e.ctrlKey||e.metaKey||e.shiftKey||e.button!==0)return;
     e.preventDefault();
+    if(editing){
+      if(!confirm('Stop editing "'+editing.track.title+'"? Changes you have not saved are lost.'))return;
+      editing=null;$('editBox').hidden=true;lastHex=null;
+    }
     if(F.load(a.getAttribute('data-load-hex'))){
       history.replaceState(null,'',a.getAttribute('href'));F.showStaff();
     }

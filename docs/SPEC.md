@@ -6,8 +6,7 @@ A browser tool for writing custom tunes for the flute sound effect in *The Legen
 
 | Part | Where | Status |
 |---|---|---|
-| Static editor | Repo root (`index.html`, `hex-format.html`) on GitHub Pages | Live, being tested |
-| Library server | `server/` (Flask, Postgres, Docker) for AWS | Built and tested locally, not deployed |
+| Editor and library | `server/` (Flask, Postgres, Docker) on AWS Elastic Beanstalk | Live |
 
 ---
 
@@ -275,7 +274,7 @@ Image: built locally (linux/arm64) ──push──▶ ECR ◀──pull── B
 
 ```
 alttpr-flute-editor/
-├── index.html, hex-format.html, README.md   GitHub Pages (static, testing)
+├── README.md, docs/SPEC.md
 └── server/
     ├── app.py, schema.sql, requirements.txt
     ├── web/        UI layer: routes, forms, API, templates/
@@ -283,13 +282,11 @@ alttpr-flute-editor/
     ├── data/       data layer: models.py, db.py, repositories.py
     ├── static/     site.css, editor.css, editor.js, core.js, editor-page.js, site.js, theme.js
     ├── Dockerfile, .dockerignore, .env.example, README.md
-    ├── deploy/Dockerrun.aws.json
+    ├── deploy/Dockerrun.aws.json, deploy/deploy.ps1
     └── tests/      test_app.py, test_layers.py
 ```
 
 Each layer calls only the one below it: `web` never touches `data`. `tests/test_layers.py` enforces this.
-
-The editor exists twice, at the root and in `server/static/`, until GitHub Pages is retired. Changes must be applied to both.
 
 ---
 
@@ -317,7 +314,9 @@ The editor exists twice, at the root and in `server/static/`, until GitHub Pages
 ## 9. Possible next steps
 1. **Pointer check for `$3E`:** also check `B5 23` at `0xD0C4A` before Record patches (confirmed in a US ROM).
 2. **Randomizer integration:** add a flute tune option to a randomizer branch, passed as the share-link hex string.
-3. **Retire GitHub Pages:** serve one copy of the editor from AWS.
+3. **Faster playback:** the staff plays a little slower than the game, which makes it hard to judge how a tune will sound. Measure the real tick length (see §8) and speed playback up to match.
+4. **Longer tunes (45 bytes):** cut the reverb track (SFX2 `$3E`, 24 bytes) and give its bytes to the tune, for a limit of 45 instead of 21. The plan is E1 in §10.
+5. **The long flute track:** find the longer tune that plays when you activate the flute, and let the editor compose it. E2 in §10 lists the likely entries, SFX1 `$17` and `$18`, which still need confirming.
 
 ---
 
@@ -365,7 +364,7 @@ Let tunes use SFX2 `$3E`'s space by turning the flute's accompaniment off. This 
 
 ### E2. Repack the sound-effect block (long term)
 
-Rebuild the block so the two flute jingles get far more room. Your buddy's targets are about `$60` bytes for the quick jingle (SFX2 `$13`, today `$15`, or `$2D` with E1) and about `$180` for the long jingle (today about `$100`).
+Rebuild the block so the two flute jingles get far more room. The targets are about `$60` bytes for the quick jingle (SFX2 `$13`, today `$15`, or `$2D` with E1) and about `$180` for the long jingle (today about `$100`).
 
 **Approach**
 1. Rebuild the block from its parts with the unused entries dropped. That gives up to `0x190` bytes if all of them really are unused.
@@ -376,7 +375,7 @@ Rebuild the block so the two flute jingles get far more room. Your buddy's targe
 **Delivery:** this is a build-time ROM patch (an asar patch or a script), not something the browser editor does. It most likely belongs in a randomizer branch, with the editor then reading the new budgets.
 
 **Open questions**
-- **Your buddy's free-space figures:** he mentioned two free chunks of about `$40` and `$D0` in bank `$1A`, which I could not match against the disassembly. My numbers are the `0x22` and `0x30` ARAM gaps beside the block and the `0x190` bytes of unused entries.
+- **Free-space figures:** two free chunks of about `$40` and `$D0` in bank `$1A` were suggested, but they do not match the disassembly. The disassembly shows the `0x22` and `0x30` ARAM gaps beside the block and the `0x190` bytes of unused entries.
 - **Which bytes are truly unused:** "unused" comes from the disassembly. The randomizer and its other patches may use some of these entries or this bank.
 - **Sound memory limits:** confirm that nothing else (the echo buffer, songs uploaded later, the credits data at `$2900`) is placed over the block's new range.
 - **Long-jingle layout:** decide how its bytes are split between its two voices (SFX1 `$17` and `$18`), and whether the flute kid's tune (SFX1 `$0B` and `$0C`) can share them.

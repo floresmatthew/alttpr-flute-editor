@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Roadmap{% endblock %}
+{% block head %}
+<style>
+.roadmap{display:flex;flex-direction:column;gap:12px}
+.roadmap .card{gap:6px}
+.roadmap .card h2{margin:0;font-size:17px}
+.roadmap p{color:var(--muted)}
+</style>
+{% endblock %}
+{% block content %}
+<div class="page narrow">
+<main class="prose">
+  <h1 class="page-title">Roadmap</h1>
+  <p>Ideas we're working toward. Nothing here is promised, and the order may change.</p>
+
+  <div class="roadmap">
+    <section class="card">
+      <h2>Playback that matches the game</h2>
+      <p>The staff plays a bit slower than the game does. It will be sped up so you can judge exactly how a tune will sound.</p>
+    </section>
+    <section class="card">
+      <h2>Longer tunes</h2>
+      <p>Room for up to 45 bytes instead of 21, for longer or more complex tunes.</p>
+    </section>
+    <section class="card">
+      <h2>Compose the full flute song</h2>
+      <p>Find the longer tune that plays when you activate the flute, and let you write that one too.</p>
+    </section>
+    <section class="card">
+      <h2>Flute tunes in the randomizer</h2>
+      <p>Integrate with the randomizer as a post-generation option. This will require coordination with branch developers.</p>
+    </section>
+  </div>
+</main>
+</div>
+{% endblock %}

@@ -21,6 +21,7 @@
         <a href="/about"{% if page == 'about' %} aria-current="page"{% endif %}>About</a>
         <a href="/hex-format.html"{% if page == 'docs' %} aria-current="page"{% endif %}>Documentation<span>How the hex works</span></a>
         <a href="/release-notes"{% if page == 'releases' %} aria-current="page"{% endif %}>Release notes<span>What changed and when</span></a>
+        <a href="/roadmap"{% if page == 'roadmap' %} aria-current="page"{% endif %}>Roadmap<span>What's coming next</span></a>
       </div>
     </details>
     {% if actor and actor.can('track.review') %}

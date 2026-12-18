@@ -63,6 +63,8 @@ class AuthService:
         return DISCORD_AUTHORIZE + "?" + urlencode({
             "client_id": d["client_id"], "response_type": "code",
             "redirect_uri": d["redirect_uri"], "scope": "identify", "state": state,
+            # Someone who has already allowed this app goes straight back without the consent screen.
+            "prompt": "none",
         })
 
     def actor(self, user_id):

@@ -101,6 +101,17 @@ class TrackRepo:
     def delete(self, track):
         self.s.delete(track)
 
+    def set_tune(self, track, title, hex_text, byte_len):
+        track.title = title
+        track.hex = hex_text
+        track.byte_len = byte_len
+
+    def reopen(self, track):
+        """Back to the review queue, as if never reviewed."""
+        track.status = "pending"
+        track.reviewed_at = None
+        track.reviewed_by = None
+
     def set_review(self, track, status, reviewer_id):
         track.status = status
         track.reviewed_at = utcnow()

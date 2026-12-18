@@ -113,8 +113,10 @@ PERMISSIONS = {
     "track.review": "Approve or reject tracks",
     "track.delete_any": "Delete any track",
     "user.manage_roles": "Grant and revoke roles",
+    "track.edit_own": "Edit the title and notes of own tracks",
+    "track.edit_any": "Edit the title and notes of any track",
 }
-MEMBER = ["track.submit", "track.rate", "track.delete_own"]
+MEMBER = ["track.submit", "track.rate", "track.delete_own", "track.edit_own"]
 ROLES = {
     "member": ("Default for anyone who signs in", MEMBER),
     "moderator": ("Reviews submissions", MEMBER + ["track.review", "track.delete_any"]),

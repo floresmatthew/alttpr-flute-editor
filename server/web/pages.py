@@ -208,6 +208,11 @@ def release_notes():
     return render_template("release_notes.html", page="releases")
 
 
+@bp.get("/roadmap")
+def roadmap():
+    return render_template("roadmap.html", page="roadmap")
+
+
 @bp.get("/hex-format.html")
 def hex_format():
     return render_template("hex_format.html", page="docs")
