@@ -58,7 +58,7 @@ section.card,.card{display:block}
 <tr><td><span class="b">E0 0D</span></td><td>Header: switch to instrument <code>$0D</code></td><td>Always the first two bytes. <code>$0D</code> is the ocarina instrument. The editor does not change it.</td></tr>
 <tr><td><span class="b len">01&ndash;7F</span></td><td>Length, in ticks</td><td>How long each following note plays, until the next length byte. The real time per tick is not documented here, so only ratios are exact: <code>60</code> is twelve times <code>08</code>.</td></tr>
 <tr><td><span class="b vol">00&ndash;7F</span></td><td>Volume</td><td>Only meaningful straight after a length byte. A small value is quiet, <code>46</code> is the original's main volume, and <code>00</code> is silent: a rest.</td></tr>
-<tr><td><span class="b note">80&ndash;C7</span></td><td>Pitch: play a note</td><td>One semitone per step. 72 values, see the pitch table below.</td></tr>
+<tr><td><span class="b note">91&ndash;C0</span></td><td>Pitch: play a note</td><td>One semitone per step. The staff supports <code>91</code> (C3) to <code>C0</code> (B6), 48 values; see the pitch table below.</td></tr>
 <tr><td><span class="b">00</span></td><td>End of sound</td><td>Must be the last byte. Anywhere else, a <code>00</code> must be a volume straight after a length.</td></tr>
 </tbody></table>
 <p>The sound engine also understands a few other commands: pitch slides, ties and rests, instrument changes and a loop. They are described under <a href="#more">More commands (untested)</a>. The editor does not write them yet.</p>
@@ -70,7 +70,7 @@ read the next byte b
   00      stop
   01-7F   length = b
           if the next byte is 00-7F, volume = that byte (00 = silent)
-  80-C7   play note b for "length" ticks at "volume"</pre>
+  91-C0   play note b for "length" ticks at "volume"</pre>
 <p>Notes keep the last length and volume, so a run of notes with the same length costs one byte each. This is why the original has five notes after <code>08 46</code> with no bytes between them.</p>
 
 <h2>What each note costs</h2>
@@ -113,17 +113,14 @@ read the next byte b
 </tbody></table>
 
 <h2>Pitch table</h2>
-<p>Pitch bytes are set so that <code>AB</code> is D5, which has been confirmed. Add one to the byte to go up a semitone and 12 to go up an octave. The byte for any note is its MIDI number plus <code>61</code>.</p>
+<p>Pitch bytes are set so that <code>AB</code> is D5, which has been confirmed. Add one to the byte to go up a semitone and 12 to go up an octave. The byte for any note is its MIDI number plus <code>61</code>. The editor and the library accept <code>91</code> (C3) to <code>C0</code> (B6), the range of the staff.</p>
 <div class="card"><table class="pitch">
 <thead><tr><th scope="col">Octave</th><th scope="col">C</th><th scope="col">C#</th><th scope="col">D</th><th scope="col">D#</th><th scope="col">E</th><th scope="col">F</th><th scope="col">F#</th><th scope="col">G</th><th scope="col">G#</th><th scope="col">A</th><th scope="col">A#</th><th scope="col">B</th></tr></thead>
 <tbody>
-<tr><th scope="row">1</th><td class="na"></td><td class="na"></td><td class="na"></td><td class="na"></td><td class="na"></td><td class="na"></td><td class="na"></td><td><span class="b note">80</span></td><td><span class="b note">81</span></td><td><span class="b note">82</span></td><td><span class="b note">83</span></td><td><span class="b note">84</span></td></tr>
-<tr><th scope="row">2</th><td><span class="b note">85</span></td><td><span class="b note">86</span></td><td><span class="b note">87</span></td><td><span class="b note">88</span></td><td><span class="b note">89</span></td><td><span class="b note">8A</span></td><td><span class="b note">8B</span></td><td><span class="b note">8C</span></td><td><span class="b note">8D</span></td><td><span class="b note">8E</span></td><td><span class="b note">8F</span></td><td><span class="b note">90</span></td></tr>
 <tr><th scope="row">3</th><td><span class="b note">91</span></td><td><span class="b note">92</span></td><td><span class="b note">93</span></td><td><span class="b note">94</span></td><td><span class="b note">95</span></td><td><span class="b note">96</span></td><td><span class="b note">97</span></td><td><span class="b note">98</span></td><td><span class="b note">99</span></td><td><span class="b note">9A</span></td><td><span class="b note">9B</span></td><td><span class="b note">9C</span></td></tr>
 <tr><th scope="row">4</th><td><span class="b note">9D</span></td><td><span class="b note">9E</span></td><td><span class="b note">9F</span></td><td><span class="b note">A0</span></td><td><span class="b note">A1</span></td><td><span class="b note">A2</span></td><td><span class="b note">A3</span></td><td><span class="b note">A4</span></td><td><span class="b note">A5</span></td><td><span class="b note">A6</span></td><td><span class="b note">A7</span></td><td><span class="b note">A8</span></td></tr>
 <tr><th scope="row">5</th><td><span class="b note">A9</span></td><td><span class="b note">AA</span></td><td><span class="b note">AB</span></td><td><span class="b note">AC</span></td><td><span class="b note">AD</span></td><td><span class="b note">AE</span></td><td><span class="b note">AF</span></td><td><span class="b note">B0</span></td><td><span class="b note">B1</span></td><td><span class="b note">B2</span></td><td><span class="b note">B3</span></td><td><span class="b note">B4</span></td></tr>
 <tr><th scope="row">6</th><td><span class="b note">B5</span></td><td><span class="b note">B6</span></td><td><span class="b note">B7</span></td><td><span class="b note">B8</span></td><td><span class="b note">B9</span></td><td><span class="b note">BA</span></td><td><span class="b note">BB</span></td><td><span class="b note">BC</span></td><td><span class="b note">BD</span></td><td><span class="b note">BE</span></td><td><span class="b note">BF</span></td><td><span class="b note">C0</span></td></tr>
-<tr><th scope="row">7</th><td><span class="b note">C1</span></td><td><span class="b note">C2</span></td><td><span class="b note">C3</span></td><td><span class="b note">C4</span></td><td><span class="b note">C5</span></td><td><span class="b note">C6</span></td><td><span class="b note">C7</span></td><td class="na"></td><td class="na"></td><td class="na"></td><td class="na"></td><td class="na"></td></tr>
 </tbody></table></div>
 
 <h2 id="more">More commands (untested)</h2>
@@ -152,14 +149,34 @@ read the next byte b
 <li>The tune is the sound effect numbered <code>13</code> in the second sound-effect list (written to <code>$012E</code>).</li>
 <li>Its bytes start at SNES address <code>$1A9750</code>, which is file offset <code>0xD1750</code> in a ROM without a copier header. Add <code>0x200</code> if the file has a 512-byte header.</li>
 <li>The slot is 21 bytes, up to <code>0xD1764</code>.</li>
-<li>The next sound effect, <code>$3E</code>, is the flute's reverb, 24 bytes from <code>0xD1765</code> to <code>0xD177C</code>. The game plays it at the same time as the tune (the flute's accompaniment byte at <code>0xD0C60</code> is <code>3E</code>). It holds the same notes, quieter, after a silent 4-tick note:
-<pre>tune     E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00
-reverb   E0 0D <b>04 00 A8</b> 08 28 AB B0 B2 B7 B2 60 B4 08 1E AB B0 B2 B7 B2 60 B4 00</pre>
-The editor builds the reverb from your tune the same way: it adds <code>04 00 A8</code> after the header and lowers every volume by 30, but never below half. It is always 3 bytes longer than the tune, so any tune that fits fills at most the 24 bytes.</li>
+<li>The next sound effect, <code>$3E</code>, is the flute's reverb, 24 bytes from <code>0xD1765</code> to <code>0xD177C</code>. See <a href="#reverb">The reverb</a> below.</li>
 <li>To check you have the right ROM layout, look at <code>0xD0BF4</code>. It should hold <code>A0 23</code>, the pointer to the sound.</li>
 <li>A tune shorter than 21 bytes, or a reverb shorter than 24, leaves the old bytes after its <code>00</code> in place. They are never played.</li>
 </ul>
-<p>To patch by hand, copy the tune's bytes into a hex editor at <code>0xD1750</code> and its reverb (shown in the editor's Details) at <code>0xD1765</code>. To patch without a hex editor, use the editor's Record button. It asks for your own ROM, checks for the <code>A0 23</code> pointer, detects a copier header, writes the tune and its reverb at the right offsets and downloads a patched copy. The file is read in your browser and is never uploaded, and your original is not changed. If the ROM's internal checksum was valid, it is recalculated. Keep a backup of your ROM anyway.</p>
+<p>To patch by hand, copy the tune's bytes into a hex editor at <code>0xD1750</code> and its reverb (built as described below) at <code>0xD1765</code>. To patch without a hex editor, use the editor's Record button. It asks for your own ROM, checks for the <code>A0 23</code> pointer, detects a copier header, writes the tune and its reverb at the right offsets and downloads a patched copy. The file is read in your browser and is never uploaded, and your original is not changed. If the ROM's internal checksum was valid, it is recalculated. Keep a backup of your ROM anyway.</p>
+
+<h2 id="reverb">The reverb</h2>
+<p>The flute is two sounds at once. When the game plays the tune, it also starts sound effect <code>$3E</code> on a second channel, because the flute's accompaniment byte (at <code>0xD0C60</code>) is <code>3E</code>. That second sound is the same tune again, softer and 4 ticks late, which gives the flute its reverb.</p>
+<pre>tune     E0 0D       08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00
+reverb   E0 0D <b>04 00 A8</b> 08 <b>28</b> AB B0 B2 B7 B2 60 B4 08 <b>1E</b> AB B0 B2 B7 B2 60 B4 00</pre>
+<p>You never write the reverb yourself. Record and IPS patches build it from your tune and write it at <code>0xD1765</code>, right after the tune:</p>
+<ul>
+<li><strong>Delay:</strong> <code>04 00 A8</code> goes straight after the header. It is a 4-tick note at volume <code>00</code>, so it is silent and only pushes everything after it back by 4 ticks.</li>
+<li><strong>Volumes:</strong> every volume byte is lowered by 30 (<code>1E</code>), but never below half, rounded up. A rest (<code>00</code>) stays silent.</li>
+<li><strong>Everything else</strong> is copied unchanged: lengths, pitches and the final <code>00</code>.</li>
+<li><strong>Size:</strong> the reverb is always 3 bytes longer than the tune. The tune's 21 bytes plus 3 is exactly the reverb's 24, so any tune that fits has a reverb that fits.</li>
+</ul>
+<table class="card">
+<thead><tr><th>Tune volume</th><th>Reverb volume</th></tr></thead>
+<tbody>
+<tr><td>100 (<code>64</code>)</td><td>70 (<code>46</code>)</td></tr>
+<tr><td>70 (<code>46</code>), the original's first</td><td>40 (<code>28</code>)</td></tr>
+<tr><td>60 (<code>3C</code>), the original's second</td><td>30 (<code>1E</code>)</td></tr>
+<tr><td>40 (<code>28</code>)</td><td>20 (<code>14</code>), half, since 40 − 30 is less</td></tr>
+<tr><td>1 (<code>01</code>)</td><td>1 (<code>01</code>)</td></tr>
+<tr><td>0 (<code>00</code>), a rest</td><td>0 (<code>00</code>)</td></tr>
+</tbody></table>
+<p>The editor plays only the tune, without the reverb, so a patched ROM sounds a little fuller than the editor.</p>
 
 <h2>What is confirmed and what is not</h2>
 <div class="note-box">

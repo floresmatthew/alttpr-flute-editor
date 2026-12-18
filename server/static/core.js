@@ -4,6 +4,7 @@
 var BUDGET=21, BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK=12, TUNE_AT=0xD1750;
 /* The game plays a reverb with the flute (SFX2 $3E): the same notes, quieter and 4 ticks later.
    It is built from the tune, never composed. services/tune.py builds the same bytes for IPS files. */
+var P_LO=0x91, P_HI=0xC0;   /* the pitches the staff supports: C3 to B6 */
 var REVERB_AT=0xD1765, REVERB_BUDGET=24, REVERB_DELAY=[0x04,0x00,0xA8], REVERB_DROP=30;
 var NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function hex2(n){return (n<16?'0':'')+n.toString(16).toUpperCase()}
@@ -13,7 +14,7 @@ function nameOf(m){return NAMES[((m%12)+12)%12]+(Math.floor(m/12)-1)}
 /* notes -> byte cells, writing length and volume only when they change */
 function encode(notes){
   var c=[],cd=null,cv=null;
-  HDR.forEach(function(b,i){c.push({b:b,role:'hdr',n:-1,l:i?'$0D':'inst'})});
+  HDR.forEach(function(b){c.push({b:b,role:'hdr',n:-1,l:'inst'})});   /* E0 0D: both bytes set the instrument */
   notes.forEach(function(nt,i){
     var needVol=cv===null||nt.vol!==cv, needDur=needVol||nt.dur!==cd;
     if(needDur)c.push({b:nt.dur,role:'dur',n:i,l:'len'});
@@ -35,7 +36,9 @@ function parseHex(str){
     var x=b[i];
     if(x===0)break;
     if(x<0x80){dur=x;i++;if(i<b.length&&b[i]<0x80){vol=b[i];i++}continue}  /* volume 00 is a rest */
-    if(x<=0xC7){out.push({p:x,dur:dur,vol:vol});i++;continue}
+    if(x<=0xC7){
+      if(x<P_LO||x>P_HI)throw new Error('Pitch $'+hex2(x)+' at position '+(i+1)+' is outside the range the staff supports ($91 to $C0).');
+      out.push({p:x,dur:dur,vol:vol});i++;continue}
     if(x===0xE0){i+=2;continue}
     throw new Error('Byte '+hex2(x)+' at position '+(i+1)+' is a command this editor does not handle.');
   }

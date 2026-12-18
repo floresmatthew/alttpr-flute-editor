@@ -25,7 +25,8 @@ REVERB_DELAY = bytes([0x04, 0x00, 0xA8])   # a silent 4-tick note before the cop
 REVERB_DROP = 30
 HEADER_SIZE = 0x200
 INSTRUMENT = 0x0D
-NOTE_LO, NOTE_HI = 0x80, 0xC7
+NOTE_LO, NOTE_HI = 0x80, 0xC7          # what the engine reads as a note
+PITCH_LO, PITCH_HI = 0x91, 0xC0        # what the editor's staff supports (C3 to B6)
 MAX_TITLE = 60
 
 
@@ -80,6 +81,8 @@ def validate_tune(data):
                 raise TuneError("A length byte must be followed by a note.")
             continue
         if NOTE_LO <= b <= NOTE_HI:
+            if not PITCH_LO <= b <= PITCH_HI:
+                raise TuneError("Pitch %02X is outside the supported range (91 to C0)." % b)
             if dur is None or vol is None:
                 raise TuneError("The first note needs a length and a volume before it.")
             notes += 1

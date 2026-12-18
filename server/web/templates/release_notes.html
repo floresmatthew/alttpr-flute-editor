@@ -21,17 +21,18 @@
   <h2>A tape deck for the editor <time datetime="2026-12-17">December 17, 2026</time></h2>
   <h3>Editor</h3>
   <ul>
-    <li>Play/pause, Record and Eject sit together in one tape-deck style bar. Play stays pressed in while a tune plays.</li>
+    <li>Play/pause, Record and Eject sit together in one tape-deck style bar. Play stays pressed in while a tune plays and pops back up when you pause or it ends.</li>
     <li>Point at a key, or move to it with Tab, to see what it does. Esc hides the hint.</li>
     <li>One play/pause key replaces Play and Stop. Space plays and pauses too.</li>
     <li>Record writes the tune into your own ROM. It replaces Patch ROM and works the same way.</li>
     <li>Eject clears the staff. It asks first if there are notes on it.</li>
     <li>The Rest volume button shows a rest symbol, and rests show as rests on the staff.</li>
+    <li>Cleaned up text.</li>
   </ul>
   <h3>Sound</h3>
   <ul>
-    <li>Your tune now gets its own reverb. The game plays a softer copy of the flute 4 ticks late, and until now that copy was always the original melody. Record and IPS patches now write a copy built from your tune, 30 quieter (never below half), right after it in the ROM.</li>
-    <li>Details shows the reverb's bytes, read-only.</li>
+    <li>Your tune now gets its own reverb. The game plays a softer copy of the flute 4 ticks late, and until now that copy was always the original melody. Record and IPS patches now write a copy built from your tune, 30 quieter (never below half), right after it in the ROM. Documentation explains how it is built.</li>
+    <li>Pitches are limited to the staff's range, <code>$91</code> (C3) to <code>$C0</code> (B6), when loading hex and submitting.</li>
     <li>A rest is now volume 0, which is silent. Volume 1 is just a very quiet note.</li>
     <li>Hex with a 00 volume, like <code>04 00</code>, now loads and passes the checks.</li>
   </ul>

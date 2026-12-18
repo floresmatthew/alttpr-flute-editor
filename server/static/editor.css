@@ -41,7 +41,7 @@
 .key.rec svg{fill:var(--rec)}
 .key:hover,.key:focus-visible{background:linear-gradient(180deg,var(--hov-top) 0%,var(--hov-bot) 100%);box-shadow:inset 0 0 0 2px var(--hov-edge)}
 .key:focus-visible{outline:none}
-/* pressed while clicked, and Play stays pressed in while a tune plays or is paused */
+/* pressed while clicked, and Play stays pressed in while a tune plays (it pops back up on pause or stop) */
 .key:active,.key[aria-pressed="true"]{background:linear-gradient(180deg,var(--key-bot) 0%,var(--key-top) 100%);box-shadow:inset 0 2px 4px rgba(0,0,0,.22)}
 .key[aria-pressed="true"]:hover,.key[aria-pressed="true"]:focus-visible{box-shadow:inset 0 2px 4px rgba(0,0,0,.22),inset 0 0 0 2px var(--hov-edge)}
 .key:active svg{transform:translateY(1px)}

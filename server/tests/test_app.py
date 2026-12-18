@@ -23,6 +23,8 @@ def test_original_tune_is_valid():
     "E0 0D 08 46 00",                                               # no notes
     "E0 0D 08 46 AB 00 AB 00",                                      # 00 mid-stream
     "E0 0D 08 46 C8 00",                                            # pitch out of range
+    "E0 0D 08 46 90 00",                                            # below the staff ($91)
+    "E0 0D 08 46 C1 00",                                            # above the staff ($C0)
     "E0 0D 08 46 FF 00",                                            # loop command not allowed
     "E0 0D 08 46 10 AB 00",                                         # volume followed by non-note
     "E0 0D 08 46 AB 08 00",                                         # length with no note
@@ -32,6 +34,10 @@ def test_original_tune_is_valid():
 def test_bad_tunes_rejected(bad):
     with pytest.raises(TuneError):
         check_hex(bad)
+
+
+def test_staff_range_ends_are_accepted():
+    assert check_hex("E0 0D 08 46 91 C0 00")[1] == 2
 
 
 def test_volume_zero_is_a_rest():

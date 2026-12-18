@@ -36,18 +36,14 @@
         data-can-submit="{{ '1' if actor and actor.can('track.submit') else '0' }}">
     {{ ui.csrf() }}
     <input type="hidden" name="hex" id="submitHex">
-    <div class="row" style="align-items:baseline">
-      <h2 id="shareH">Share this tune</h2>
-      <span class="small muted">New tune, not in the library yet</span>
-    </div>
+    <h2 id="shareH">Create a tune</h2>
     <div class="row end">
-      <div class="field" style="flex:1 1 280px"><label for="title">Title</label><input class="input" id="title" name="title" type="text" maxlength="60" placeholder="Name your tune" required></div>
+      <div class="field" style="flex:1 1 280px"><input class="input" id="title" name="title" type="text" maxlength="60" placeholder="Title" aria-label="Title" required></div>
       <button id="submit" type="submit" class="btn primary"{% if not (actor and actor.can('track.submit')) %} disabled{% endif %}>Submit for review</button>
     </div>
-    <p class="hint" id="submitHint">
+    <p class="hint" id="submitHint"{% if actor and actor.can('track.submit') %} hidden{% endif %}>
       {% if not actor %}<a href="/auth/login">Sign in with Discord</a> to submit. A moderator approves every tune before it shows in the library.
-      {% elif not actor.can('track.submit') %}Your account cannot submit tunes right now.
-      {% else %}Submits the tune on the staff under your Discord name. A moderator approves it before it shows in the library.{% endif %}
+      {% elif not actor.can('track.submit') %}Your account cannot submit tunes right now.{% endif %}
     </p>
   </form>
   <section class="card" id="libBox" aria-label="This tune" hidden>
@@ -58,8 +54,6 @@
         <div id="libRating"></div>
         <span class="hint" id="libHint"></span>
       </div>
-      <a id="libView" href="/library" style="font-weight:600">View in library</a>
-      <button type="button" class="btn" id="newTune">Start a new tune</button>
     </div>
   </section>
 
@@ -124,8 +118,9 @@
       <div class="row">
         <input class="input mono" id="hex" type="text" spellcheck="false" autocomplete="off" style="flex:1 1 360px" aria-describedby="hexHint">
         <button id="load" type="button" class="btn dark">Load</button>
+        <button id="hexClear" type="button" class="btn">Clear</button>
       </div>
-      <p class="hint" id="hexHint">Type or paste bytes, then Load (or press Enter). Esc puts back the tune on the staff. The box updates as you edit on the staff.</p>
+      <p class="hint" id="hexHint">Type or paste bytes, then Load. Esc puts back the tune on the staff. The box updates as you edit on the staff.</p>
       <div class="row">
         <button id="copy" type="button" class="btn">Copy hex</button>
         <button id="share" type="button" class="btn">Copy link</button>
@@ -135,13 +130,6 @@
       <div class="legend">
         <span style="--c:var(--muted)">Instrument, end</span><span style="--c:var(--len)">Length</span><span style="--c:var(--vol)">Volume</span><span style="--c:var(--note)">Note</span><span class="free">Free</span>
       </div>
-      <div class="row" style="align-items:baseline">
-        <span class="lbl" style="font-size:14px">Reverb</span>
-        <span class="small muted grow">Writes at 0xD1765 (SNES $1A9765) · <span id="rvused">0</span> of 24 bytes</span>
-      </div>
-      <p id="rvhex" style="margin:0;font:13px/1.5 var(--mono);overflow-wrap:anywhere"></p>
-      <p class="hint">The game plays a second, softer copy of the tune 4 ticks later as a reverb. It is built from your tune: a silent 4-tick note first, then every volume 30 lower (never below half). Record and IPS patches write it too.</p>
-      <p class="hint">Length and volume bytes are written only when they change. Record asks for your own A Link to the Past ROM, writes this tune into it and downloads a patched copy; the file is read in this browser tab and never uploaded. For tunes in the library, IPS patch downloads a small .ips file for an unheadered US ROM.</p>
     </div>
   </section>
 </main>

@@ -4,7 +4,7 @@ var C=window.FluteCore, BUDGET=C.BUDGET, BASE=0xAB;
 var ORIGINAL="E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00";
 var SEMI=[0,2,4,5,7,9,11];
 var NAT={0:[0,0],1:[0,1],2:[1,0],3:[1,1],4:[2,0],5:[3,0],6:[3,1],7:[4,0],8:[4,1],9:[5,0],10:[5,1],11:[6,0]};
-var YB=150, SMIN=21, SMAX=48, X0=96;
+var YB=150, SMIN=21, SMAX=48, X0=96, P_LO=0x91, P_HI=0xC0;   /* the staff runs C3 ($91) to B6 ($C0) */
 var $=function(id){return document.getElementById(id)};
 var notes=[], sel=-1, brush={dur:8,vol:0x46}, xs=[], playIdx=-1, hexDirty=false, listeners=[];
 var hex2=C.hex2, midiOf=C.midiOf, nameOf=C.nameOf;
@@ -13,7 +13,7 @@ function midiOfStep(s){var o=Math.floor(s/7);return 12*(o+1)+SEMI[s-o*7]}
 function yOf(s){return YB-(s-30)*5}
 function stepAtY(y){return Math.max(SMIN,Math.min(SMAX,Math.round((YB-y)/5+30)))}
 function pOfMidi(m){return BASE+(m-74)}
-function validP(p){if(p<0x80||p>0xC7)return false;var s=stepOf(midiOf(p)).step;return s>=SMIN&&s<=SMAX}
+function validP(p){if(p<P_LO||p>P_HI)return false;var s=stepOf(midiOf(p)).step;return s>=SMIN&&s<=SMAX}
 function say(t,err){var m=$('msg');m.textContent=t||'';m.className='status'+(err?' err':'')}
 function currentHex(){return C.encode(notes).map(function(c){return hex2(c.b)}).join(' ')}
 
@@ -68,8 +68,6 @@ function render(){
   for(var f=total;f<BUDGET;f++)ch+='<div class="cell free"><b>--</b><i>free</i></div>';
   $('cells').innerHTML=ch;
   $('used').textContent=total;
-  $('rvhex').textContent=C.reverb(cells.map(function(c){return c.b})).map(hex2).join(' ');
-  $('rvused').textContent=total+3;
   $('used').className=over?'over':'';
   $('free').innerHTML=over?'<span class="over">'+(total-BUDGET)+' over. Shorten the tune or reuse one length and volume.</span>':(BUDGET-total)+' free';
   if(!(hexDirty&&document.activeElement===$('hex'))){$('hex').value=currentHex();hexDirty=false}
@@ -80,8 +78,8 @@ function render(){
 }
 function syncControls(){
   var n=sel>=0?notes[sel]:null;
-  $('selname').textContent=n?'Selected: '+(isRest(n)?'rest ('+nameOf(midiOf(n.p))+'  $'+hex2(n.p)+')':nameOf(midiOf(n.p))+'  $'+hex2(n.p)):'No note selected';
-  $('selinfo').textContent=n?'note '+(sel+1)+' of '+notes.length+' · arrow keys move and change pitch':'Click a note on the staff to edit it.';
+  $('selname').textContent=n?(isRest(n)?'Rest':nameOf(midiOf(n.p)))+' ($'+hex2(n.p)+')':'No note selected';
+  $('selinfo').textContent=n?'':'Click a note on the staff to edit it.';
   var d=n?n.dur:brush.dur, v=n?n.vol:brush.vol;
   if(document.activeElement!==$('dur'))$('dur').value=d;
   if(document.activeElement!==$('vol'))$('vol').value=v;
@@ -96,7 +94,7 @@ var PLAY_ICON='<path d="M3 1.5v9l7-4.5z"/>',PAUSE_ICON='<path d="M2.5 1.5h2.5v9H
 function paintPlay(st){
   playState=st;var b=$('play');
   b.querySelector('svg').innerHTML=st==='playing'?PAUSE_ICON:PLAY_ICON;
-  b.setAttribute('aria-pressed',st==='idle'?'false':'true');
+  b.setAttribute('aria-pressed',st==='playing'?'true':'false');   /* pops back up on pause, as on stop */
   b.setAttribute('aria-label',st==='playing'?'Pause':st==='paused'?'Resume':'Play the tune');
   $('playTip').textContent=st==='playing'?'Pause':st==='paused'?'Resume':'Play / pause';
 }
@@ -127,7 +125,7 @@ function hit(x,y){
   }
   return -1;
 }
-var RANGE_MSG='That pitch is outside the range the engine can play ($80 to $C7).';
+var RANGE_MSG='That pitch is outside the range the staff supports ($91 to $C0).';
 function setPitchFromStep(st){
   var p=pOfMidi(midiOfStep(st));
   if(!validP(p)){say(RANGE_MSG,true);return false}
@@ -201,7 +199,7 @@ var REST_MSG='Rest: volume 0 is silent. Changing volume costs 3 bytes, and so do
 function chip(parent,v,label,fn){var b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.dataset.v=v;b.setAttribute('aria-pressed','false');b.onclick=fn;parent.appendChild(b);return b}
 [4,8,16,24,32,48,96].forEach(function(v){chip($('chips'),v,String(v),function(){brush.dur=v;if(sel>=0)notes[sel].dur=v;render()})});
 [0,40,70,100].forEach(function(v){
-  var b=chip($('vchips'),v,String(v),function(){brush.vol=v;if(sel>=0)notes[sel].vol=v;render();if(v===0)say(REST_MSG)});
+  var b=chip($('vchips'),v,String(v),function(){brush.vol=v;if(sel>=0)notes[sel].vol=v;render()});
   if(v===0){b.title=REST_MSG;b.setAttribute('aria-label','Rest (volume 0)');b.innerHTML='<svg width="10" height="22" viewBox="0 0 10 26" aria-hidden="true">'+REST_PATH+'</svg>'}
 });
 $('play').onclick=playAll;
@@ -221,13 +219,13 @@ $('eject').onclick=function(){
 function copyText(t,ok,fallback){
   try{navigator.clipboard.writeText(t).then(function(){say(ok)},fallback)}catch(e){fallback()}
 }
-$('copy').onclick=function(){var t=currentHex();copyText(t,'Copied '+t.split(' ').length+' bytes.',function(){$('hex').select();say('Select the text and copy it.')})};
+$('copy').onclick=function(){var t=currentHex();copyText(t,'',function(){$('hex').select();say('Select the text and copy it.')})};
 function shareUrl(){return location.origin+'/?t='+C.compact(currentHex())}
 $('share').onclick=function(){
   if(C.encode(notes).length>BUDGET){say('That tune is over the 21-byte limit, so it cannot be shared yet.',true);return}
-  var u=shareUrl();copyText(u,'Link copied. Anyone who opens it gets this tune on the staff.',function(){prompt('Copy this link:',u)});
+  var u=shareUrl();copyText(u,'',function(){prompt('Copy this link:',u)});
 };
-function load(s,quiet){try{notes=C.parseHex(s);sel=-1;hexDirty=false;if(!quiet)say('Loaded '+notes.length+(notes.length===1?' note.':' notes.'));render();return true}catch(e){say(e.message,true);return false}}
+function load(s){try{notes=C.parseHex(s);sel=-1;hexDirty=false;say('');render();return true}catch(e){say(e.message,true);return false}}
 $('hex').oninput=function(){hexDirty=true};
 $('hex').onkeydown=function(e){
   if(e.key==='Enter'){e.preventDefault();load(this.value)}
@@ -235,7 +233,8 @@ $('hex').onkeydown=function(e){
 };
 $('hex').onblur=function(){if(hexDirty&&this.value.trim()===currentHex()){hexDirty=false}};
 $('load').onclick=function(){load($('hex').value)};
-$('reset').onclick=function(){load(ORIGINAL);say('Restored the original flute tune.')};
+$('hexClear').onclick=function(){var h=$('hex');h.value='';hexDirty=true;h.focus()};
+$('reset').onclick=function(){load(ORIGINAL,true)};
 $('detailsBtn').onclick=function(){
   var d=$('details'),open=d.hidden;d.hidden=!open;
   this.setAttribute('aria-expanded',String(open));this.textContent=open?'Hide':'Show';
@@ -268,7 +267,6 @@ function patchRom(buf,name){
   var off=C.TUNE_AT+h, rv=C.reverb(data), roff=C.REVERB_AT+h;
   for(var i=0;i<data.length;i++)rom[off+i]=data[i];
   for(var r=0;r<rv.length;r++)rom[roff+r]=rv[r];   /* the reverb that plays with it */
-  var sum='';
   var n=size-h;
   if(n>=0x80000&&(n&(n-1))===0){
     var c=0x7FDC+h,old=rom[c]|(rom[c+1]<<8),oc=rom[c+2]|(rom[c+3]<<8);
@@ -277,12 +275,10 @@ function patchRom(buf,name){
       var t=0;for(var j=h;j<size;j++)t+=rom[j];
       t&=0xFFFF;var cm=t^0xFFFF;
       rom[c]=cm&255;rom[c+1]=cm>>8;rom[c+2]=t&255;rom[c+3]=t>>8;
-      sum=' The internal checksum was updated.';
     }
   }
   var m=/^(.*?)(\.[A-Za-z0-9]+)?$/.exec(name||'rom.sfc'),base=(m[1]||'rom').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'rom',ext=m[2]||'.sfc';
-  return {blob:new Blob([rom],{type:'application/octet-stream'}),name:base+'-flute'+ext,
-    msg:'Patched '+data.length+' bytes at 0x'+off.toString(16).toUpperCase()+' and its '+rv.length+'-byte reverb at 0x'+roff.toString(16).toUpperCase()+(h?' (header detected)':'')+'.'+sum+' Saved as a new file.'};
+  return {blob:new Blob([rom],{type:'application/octet-stream'}),name:base+'-flute'+ext};
 }
 $('patch').onclick=function(){$('romfile').click()};
 $('romfile').onchange=function(){
@@ -291,7 +287,7 @@ $('romfile').onchange=function(){
   var r=new FileReader();
   r.onerror=function(){say('Could not read that file.',true)};
   r.onload=function(){
-    try{var out=patchRom(r.result,f.name);C.download(out.blob,out.name);say(out.msg+' Test it in an emulator before you use it.')}
+    try{var out=patchRom(r.result,f.name);C.download(out.blob,out.name);say('')}
     catch(e){say(e.message,true)}
   };
   r.readAsArrayBuffer(f);
@@ -304,7 +300,7 @@ window.Flute={
   say:say,
   overBudget:function(){return C.encode(notes).length>BUDGET},
   noteCount:function(){return notes.length},
-  clear:function(){C.stop();notes=[];sel=-1;hexDirty=false;render();say('New tune. Click the staff to add notes.')},
+  clear:function(){C.stop();notes=[];sel=-1;hexDirty=false;render();say('')},
   showStaff:function(){$('staff').scrollIntoView({behavior:'smooth',block:'center'})},
   /* fn(hex, overBudget, noteCount) runs after every change */
   onChange:function(fn){listeners.push(fn);fn(currentHex(),C.encode(notes).length>BUDGET,notes.length)}
@@ -313,7 +309,7 @@ window.Flute={
   var t=null;try{t=new URLSearchParams(location.search).get('t')}catch(e){}
   if(t&&/^[0-9a-fA-F]{2,64}$/.test(t)&&t.length%2===0){
     var h=t.match(/../g).join(' ').toUpperCase();
-    try{var ns=C.parseHex(h);if(!ns.length)throw new Error('it has no notes');notes=ns;sel=-1;render();say('Loaded a shared tune with '+ns.length+' notes.');return}
+    try{var ns=C.parseHex(h);if(!ns.length)throw new Error('it has no notes');notes=ns;sel=-1;render();return}
     catch(e){load(ORIGINAL,true);say('The shared link has a tune that could not be read, so the original was loaded. ('+e.message+')',true);return}
   }
   load(ORIGINAL,true);

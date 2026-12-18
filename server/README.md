@@ -87,6 +87,14 @@ The container is named `flute-library`, is reached at http://localhost:8080 and 
 
 Without Compose: `docker build -t flute-library .` then `docker run -d --name flute-library -p 8000:8000 --env-file .env --restart unless-stopped flute-library`.
 
+### Deploy to Elastic Beanstalk
+
+```
+.\deploy\deploy.ps1            # add -Yes to skip the one question
+```
+
+It runs the tests, picks the next version (`v3`, `v4`, …), signs in to ECR, builds and pushes the image, updates `deploy/Dockerrun.aws.json` and `deploy/flute-eb.zip`, deploys, waits and checks `/healthz`. It needs the AWS CLI and Docker Desktop running; if the CLI is not signed in, the script opens the browser to sign in first (`aws sso login` for an SSO profile, otherwise `aws login`). Options: `-Environment <name>` if there is more than one environment, `-Platform linux/amd64` to override the ARM/Intel choice, `-SkipTests`.
+
 AWS t4g servers are ARM. On an Intel/AMD machine build with
 `docker buildx build --platform linux/arm64 -t flute-library .`
 

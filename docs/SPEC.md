@@ -54,7 +54,7 @@ A ROM with a 512-byte copier header adds `0x200` to every file offset.
 
 **Reading rule:** a byte below `80` is a length, and if the next byte is also below `80` (including `00`), that byte is a volume.
 
-**Pitch:** `$AB` = D5 (confirmed by ear). A note's byte is its MIDI number plus `0x61`, so the range runs from `$80` (G1) to `$C7` (F#7).
+**Pitch:** `$AB` = D5 (confirmed by ear). A note's byte is its MIDI number plus `0x61`. The engine reads `$80` (G1) to `$C7` (F#7) as notes, but the editor and the server support only `$91` (C3) to `$C0` (B6), the range of the staff.
 
 **Original tune:** `E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00`
 
@@ -78,6 +78,7 @@ A submitted tune is valid only if all of these hold:
 - It starts with `E0 0D` and ends with `00`, and any other `00` is a volume straight after a length.
 - The first note has both a length and a volume before it.
 - Every length or volume byte is followed by a note in `80`–`C7`.
+- Every pitch is in `91`–`C0` (C3 to B6), the staff's range.
 - It has at least one note.
 - It contains no other command bytes (for example `F1`, `F9`, `FF`).
 
@@ -91,7 +92,7 @@ The flute's accompaniment byte (`0xD0C60`, `3E`) makes the game play SFX2 `$3E` 
 - **Volumes:** every volume byte becomes `max(v − 30, ceil(v / 2))`. 70 → 40 and 60 → 30 (as in the original), 100 → 70, 40 → 20, 1 → 1, 0 → 0.
 - **Everything else** is copied unchanged.
 - **Size:** always the tune's size plus 3, so a tune of at most 21 bytes gives a reverb of at most 24 (`0xD1765`–`0xD177C`). `0xD177D` starts the next sound.
-- **Built in two places:** `reverb()` in `static/core.js` (Record, Details) and in `services/tune.py` (IPS files). A test checks that the original tune gives the original reverb exactly.
+- **Built in two places:** `reverb()` in `static/core.js` (Record) and in `services/tune.py` (IPS files). The editor does not display it; the docs page explains it. A test checks that the original tune gives the original reverb exactly.
 - **Playback:** the editor and library play the tune only, without the reverb (for now).
 
 ---
