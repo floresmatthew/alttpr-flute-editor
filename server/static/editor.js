@@ -17,6 +17,10 @@ function validP(p){if(p<0x80||p>0xC7)return false;var s=stepOf(midiOf(p)).step;r
 function say(t,err){var m=$('msg');m.textContent=t||'';m.className='status'+(err?' err':'')}
 function currentHex(){return C.encode(notes).map(function(c){return hex2(c.b)}).join(' ')}
 
+/* A note at volume 1 is a rest: it is drawn as a rest symbol on the middle line. */
+var REST_PATH='<path d="M2.2 0L8.4 7.6C6.2 9.6 5.6 12.2 7.6 15L9.2 17C6.6 15.8 3.6 16.6 4.4 20C4.8 22.2 6.2 24 7.4 25.6C3.6 24.2 1 21.6 1.8 18.4C2.4 15.8 5 15.2 6.6 15.8L1.4 9.4C3.8 7.6 4.6 4.6 2.2 0Z"/>';
+var REST_Y=YB-20;
+function isRest(n){return n.vol===1}
 var CLEF='<g transform="translate(0,40)" style="stroke:var(--ink);stroke-width:1.8;fill:none;stroke-linecap:round"><path d="M30 58 L30 120 C30 127 22 127 22 122"/><path d="M30 60 C25 52 31 48 34 54 C36 60 31 68 22 80 C14 92 14 104 22 108 C31 112 36 102 31 97 C27 93 20 96 22 102"/></g>';
 function render(){
   var cells=C.encode(notes), cost={};
@@ -32,6 +36,10 @@ function render(){
   notes.forEach(function(n,i){
     var m=midiOf(n.p), si=stepOf(m), st=Math.max(SMIN,Math.min(SMAX,si.step)), bad=st!==si.step;
     var cx=xs[i], cy=yOf(st), on=i===sel, col=on?'var(--pitch)':(i===playIdx?'var(--len)':'var(--ink)');
+    if(isRest(n)){
+      if(on)h+='<rect x="'+(cx-14)+'" y="'+(REST_Y-21)+'" width="28" height="42" rx="6" style="fill:var(--pitch);opacity:.14"/>';
+      h+='<g transform="translate('+(cx-6.5)+','+(REST_Y-17)+') scale(1.3)" style="fill:'+col+'">'+REST_PATH+'</g>';
+    }else{
     if(st<=28)for(var s=28;s>=st;s-=2)h+='<line x1="'+(cx-10)+'" x2="'+(cx+10)+'" y1="'+yOf(s)+'" y2="'+yOf(s)+'" style="stroke:var(--ink);stroke-width:.8"/>';
     if(st>=40)for(var s2=40;s2<=st;s2+=2)h+='<line x1="'+(cx-10)+'" x2="'+(cx+10)+'" y1="'+yOf(s2)+'" y2="'+yOf(s2)+'" style="stroke:var(--ink);stroke-width:.8"/>';
     if(on)h+='<rect x="'+(cx-18)+'" y="'+(cy-14)+'" width="36" height="28" rx="6" style="fill:var(--pitch);opacity:.14"/>';
@@ -40,9 +48,10 @@ function render(){
     h+='<ellipse cx="'+cx+'" cy="'+cy+'" rx="6.5" ry="4.6" transform="rotate(-20 '+cx+' '+cy+')" style="fill:'+(open?'var(--surface)':col)+';stroke:'+col+';stroke-width:1.6"/>';
     var up=st<34;
     h+='<line x1="'+(up?cx+6:cx-6)+'" x2="'+(up?cx+6:cx-6)+'" y1="'+cy+'" y2="'+(up?cy-30:cy+30)+'" style="stroke:'+col+';stroke-width:1.3"/>';
+    }
     h+='<rect x="'+(cx-10)+'" y="205" width="'+(gaps[i]-8)+'" height="5" rx="2" style="fill:'+(on?'var(--len)':'var(--line)')+'"/>';
     var tc=bad?'var(--bad)':(on?'var(--pitch)':'var(--ink)');
-    h+='<text x="'+cx+'" y="226" text-anchor="middle" style="font:500 12px var(--mono);fill:'+tc+'">'+nameOf(m)+'</text>';
+    h+='<text x="'+cx+'" y="226" text-anchor="middle" style="font:500 12px var(--mono);fill:'+(isRest(n)?'var(--muted)':tc)+'">'+(isRest(n)?'rest':nameOf(m))+'</text>';
     h+='<text x="'+cx+'" y="240" text-anchor="middle" style="font:12px var(--mono);fill:var(--len)">'+n.dur+'</text>';
     h+='<text x="'+cx+'" y="254" text-anchor="middle" style="font:12px var(--mono);fill:var(--vol)">$'+hex2(n.vol)+'</text>';
     h+='<text x="'+cx+'" y="268" text-anchor="middle" style="font:12px var(--mono);fill:var(--muted)">'+cost[i]+'</text>';
@@ -69,7 +78,7 @@ function render(){
 }
 function syncControls(){
   var n=sel>=0?notes[sel]:null;
-  $('selname').textContent=n?'Selected: '+nameOf(midiOf(n.p))+'  $'+hex2(n.p):'No note selected';
+  $('selname').textContent=n?'Selected: '+(isRest(n)?'rest ('+nameOf(midiOf(n.p))+'  $'+hex2(n.p)+')':nameOf(midiOf(n.p))+'  $'+hex2(n.p)):'No note selected';
   $('selinfo').textContent=n?'note '+(sel+1)+' of '+notes.length+' · arrow keys move and change pitch':'Click a note on the staff to edit it.';
   var d=n?n.dur:brush.dur, v=n?n.vol:brush.vol;
   if(document.activeElement!==$('dur'))$('dur').value=d;
@@ -79,10 +88,29 @@ function syncControls(){
   Array.prototype.forEach.call($('vchips').children,function(b){b.setAttribute('aria-pressed',String(+b.dataset.v===v))});
 }
 
-function stopAll(){C.stop()}
+/* One button plays, pauses and resumes the staff. Anything else that plays (a sidebar tune)
+   stops this, and the button goes back to Play. */
+var PLAY_ICON='<path d="M3 1.5v9l7-4.5z"/>',PAUSE_ICON='<path d="M2.5 1.5h2.5v9H2.5zM7 1.5h2.5v9H7z"/>',playState='idle';
+function paintPlay(st){
+  playState=st;var b=$('play');
+  b.querySelector('svg').innerHTML=st==='playing'?PAUSE_ICON:PLAY_ICON;
+  b.setAttribute('aria-pressed',st==='idle'?'false':'true');
+  b.setAttribute('aria-label',st==='playing'?'Pause':st==='paused'?'Resume':'Play the tune');
+  $('playTip').textContent=st==='playing'?'Pause':st==='paused'?'Resume':'Play / pause';
+}
 function playAll(){
+  if(playState!=='idle'&&C.playing()){
+    if(C.paused()){C.resume();paintPlay('playing')}else{C.pause();paintPlay('paused')}
+    return;
+  }
   if(!notes.length)return;
-  try{C.play(notes,function(k){playIdx=k;render()})}catch(e){say('Audio could not start in this browser.',true)}
+  try{
+    C.play(notes,function(k){
+      if(k===-1){playIdx=-1;paintPlay('idle')}else playIdx=k;
+      render();
+    });
+    if(C.playing())paintPlay('playing');
+  }catch(e){say('Audio could not start in this browser.',true)}
 }
 function preview(i){C.preview(notes[i])}
 
@@ -91,7 +119,8 @@ var dragging=false,lastStep=null;
 function hit(x,y){
   for(var i=0;i<notes.length;i++){
     var si=stepOf(midiOf(notes[i].p)),st=Math.max(SMIN,Math.min(SMAX,si.step));
-    if(Math.abs(x-xs[i])<=16&&Math.abs(y-yOf(st))<=11)return i;
+    var hy=isRest(notes[i])?REST_Y:yOf(st),tol=isRest(notes[i])?16:11;
+    if(Math.abs(x-xs[i])<=16&&Math.abs(y-hy)<=tol)return i;
     if(y>=200&&Math.abs(x-xs[i])<=16)return i;
   }
   return -1;
@@ -106,7 +135,7 @@ function act(q){
   if(q.x<X0-20&&hit(q.x,q.y)<0)return false;
   say('');
   var i=hit(q.x,q.y);
-  if(i>=0){sel=i;dragging=q.y<200;lastStep=null;render();preview(i)}
+  if(i>=0){sel=i;dragging=q.y<200&&!isRest(notes[i]);lastStep=null;render();preview(i)}
   else if(q.y<198){
     var st=stepAtY(q.y),p=pOfMidi(midiOfStep(st));
     if(!validP(p)){say(RANGE_MSG,true);return false}
@@ -169,8 +198,22 @@ $('dur').onblur=$('vol').onblur=syncControls;
 var REST_MSG='Rest: volume 1 is almost silent. Changing volume costs 3 bytes, and so does changing back, so a rest in the middle of a tune uses about 6 bytes.';
 function chip(parent,v,label,fn){var b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.dataset.v=v;b.setAttribute('aria-pressed','false');b.onclick=fn;parent.appendChild(b);return b}
 [4,8,16,24,32,48,96].forEach(function(v){chip($('chips'),v,String(v),function(){brush.dur=v;if(sel>=0)notes[sel].dur=v;render()})});
-[1,40,70,100].forEach(function(v){var b=chip($('vchips'),v,v===1?'1 (rest)':String(v),function(){brush.vol=v;if(sel>=0)notes[sel].vol=v;render();if(v===1)say(REST_MSG)});if(v===1)b.title=REST_MSG});
-$('play').onclick=playAll;$('stop').onclick=stopAll;
+[1,40,70,100].forEach(function(v){
+  var b=chip($('vchips'),v,String(v),function(){brush.vol=v;if(sel>=0)notes[sel].vol=v;render();if(v===1)say(REST_MSG)});
+  if(v===1){b.title=REST_MSG;b.setAttribute('aria-label','Rest (volume 1)');b.innerHTML='<svg width="10" height="22" viewBox="0 0 10 26" aria-hidden="true">'+REST_PATH+'</svg>'}
+});
+$('play').onclick=playAll;
+/* Esc hides the transport tooltips until the pointer or focus moves on. */
+(function(){
+  var d=$('deck');if(!d)return;
+  d.addEventListener('keydown',function(e){if(e.key==='Escape')d.classList.add('notip')});
+  d.addEventListener('mouseleave',function(){d.classList.remove('notip')});
+  d.addEventListener('focusout',function(){d.classList.remove('notip')});
+})();
+$('eject').onclick=function(){
+  if(notes.length&&!confirm('Eject this tune? Every note on the staff is cleared.'))return;
+  window.Flute.clear();
+};
 
 /* ---- details: hex box, copy, link ---- */
 function copyText(t,ok,fallback){
@@ -210,7 +253,7 @@ document.addEventListener('keydown',function(e){
   e.preventDefault();
 });
 
-/* ---- Patch ROM (works for any tune, in the library or not) ---- */
+/* ---- Record: patch your own ROM (works for any tune, in the library or not) ---- */
 var PTR_AT=0xD0BF4;
 function patchRom(buf,name){
   var data=C.encode(notes).map(function(c){return c.b});

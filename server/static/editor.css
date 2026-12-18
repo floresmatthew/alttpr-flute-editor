@@ -21,3 +21,41 @@
 .legend span::before{content:"";display:inline-block;width:12px;height:4px;margin-right:6px;vertical-align:middle;background:var(--c)}
 .legend span.free::before{background:none;border:1px dashed var(--field);height:6px}
 .tune-title{font-weight:600;color:var(--accent-ink)}
+
+/* ---- transport: one joined bar of tape-deck keys (play/pause, record, eject) ---- */
+.vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:root{--key-edge:var(--field);--key-top:#F5F3EF;--key-bot:#E8E5DE;--hov-top:#FFFFFF;--hov-bot:#F4F2ED;--hov-edge:#2F6F5E;
+  --rec:#C62828;--tip-bg:#1F1E1C;--tip-ink:#F2F0EA;--tip-kbd:#3A3833;--tip-edge:transparent}
+:root[data-theme="dark"]{--key-edge:#6A665C;--key-top:#3A3833;--key-bot:#2C2A26;--hov-top:#24463C;--hov-bot:#1A362E;--hov-edge:#6CC7AC;
+  --rec:#FF6B6B;--tip-bg:#ECEAE4;--tip-ink:#1F1E1C;--tip-kbd:#D2CEC4;--tip-edge:#FFFFFF}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--key-edge:#6A665C;--key-top:#3A3833;--key-bot:#2C2A26;--hov-top:#24463C;--hov-bot:#1A362E;--hov-edge:#6CC7AC;
+  --rec:#FF6B6B;--tip-bg:#ECEAE4;--tip-ink:#1F1E1C;--tip-kbd:#D2CEC4;--tip-edge:#FFFFFF}}
+.deck{display:inline-flex;border:1px solid var(--key-edge);border-radius:8px;box-shadow:0 3px 0 var(--key-edge)}
+.deck .tw{position:relative;display:inline-flex}
+.key{width:58px;height:46px;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;color:var(--ink);
+  border:0;border-right:1px solid var(--key-edge);background:linear-gradient(180deg,var(--key-top) 0%,var(--key-bot) 100%)}
+.deck .tw:first-child .key{border-radius:7px 0 0 7px}
+.deck .tw:last-child .key{border-right:0;border-radius:0 7px 7px 0}
+.key svg{display:block;fill:var(--ink)}
+.key.go svg{fill:var(--accent-ink)}
+.key.rec svg{fill:var(--rec)}
+.key:hover,.key:focus-visible{background:linear-gradient(180deg,var(--hov-top) 0%,var(--hov-bot) 100%);box-shadow:inset 0 0 0 2px var(--hov-edge)}
+.key:focus-visible{outline:none}
+/* pressed while clicked, and Play stays pressed in while a tune plays or is paused */
+.key:active,.key[aria-pressed="true"]{background:linear-gradient(180deg,var(--key-bot) 0%,var(--key-top) 100%);box-shadow:inset 0 2px 4px rgba(0,0,0,.22)}
+.key[aria-pressed="true"]:hover,.key[aria-pressed="true"]:focus-visible{box-shadow:inset 0 2px 4px rgba(0,0,0,.22),inset 0 0 0 2px var(--hov-edge)}
+.key:active svg{transform:translateY(1px)}
+/* tooltip: shown on hover and keyboard focus, hidden again with Esc */
+.deck .tip{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);z-index:5;white-space:nowrap;pointer-events:none;
+  background:var(--tip-bg);color:var(--tip-ink);font:600 12px/1.3 var(--sans);padding:7px 10px;border-radius:7px;border:1px solid var(--tip-edge);
+  box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:0;visibility:hidden;transition:opacity .12s}
+.deck .tip::before{content:"";position:absolute;bottom:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-bottom-color:var(--tip-bg)}
+.deck .tw:first-child .tip{left:0;transform:none}
+.deck .tw:first-child .tip::before{left:29px}
+.deck .tip kbd{font:600 11px var(--mono);background:var(--tip-kbd);border-radius:4px;padding:1px 5px;margin-left:6px}
+.deck .tw:hover .tip,.deck .tw:focus-within .tip{opacity:1;visibility:visible;transition-delay:.25s}
+.deck .tw:focus-within .tip{transition-delay:0s}
+.deck.notip .tip{opacity:0!important;visibility:hidden!important}
+@media (prefers-reduced-motion:reduce){.deck .tip{transition:none}}
+/* the rest chip shows the rest symbol */
+.chip svg{display:block;margin:0 auto;fill:currentColor}

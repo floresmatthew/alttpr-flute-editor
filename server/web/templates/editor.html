@@ -65,17 +65,21 @@
 
   <section class="card" aria-labelledby="edH">
     <div class="row">
-      <h1 id="edH" class="grow" style="margin:0;font-size:22px;font-weight:700">Flute SFX editor</h1>
-      <span class="small muted" id="total"></span>
-      <button id="play" type="button" class="btn primary">Play</button>
-      <button id="stop" type="button" class="btn">Stop</button>
-      <button id="patch" type="button" class="btn" title="Write this tune into your own ROM file">Patch ROM…</button>
+      <h1 id="edH" class="vh">Flute SFX editor</h1>
+      {# One joined transport bar. Each key's tooltip shows on hover and keyboard focus;
+         the aria-label says the same for screen readers, so the tooltip is aria-hidden. #}
+      <div class="deck" id="deck" role="group" aria-label="Transport">
+        <span class="tw"><button id="play" type="button" class="key go" aria-label="Play the tune" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z"/></svg></button><span class="tip" aria-hidden="true"><span id="playTip">Play / pause</span><kbd>Space</kbd></span></span>
+        <span class="tw"><button id="patch" type="button" class="key rec" aria-label="Record: write this tune into your own ROM file"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/></svg></button><span class="tip" aria-hidden="true">Record: write this tune into your own ROM</span></span>
+        <span class="tw"><button id="eject" type="button" class="key eject" aria-label="Eject: clear the staff"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 4l7 8H4z"/><rect x="4" y="14.5" width="14" height="3" rx=".5"/></svg></button><span class="tip" aria-hidden="true">Eject: clear the staff</span></span>
+      </div>
+      <span class="small muted grow" id="total"></span>
       <a id="ips" class="btn" href="#" title="Download an .ips patch of this tune (unheadered US ROM)" hidden>IPS patch</a>
       <input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden>
     </div>
     <noscript><p class="notice">The staff editor needs JavaScript. The library, review and user pages work without it.</p></noscript>
     <div class="stage"><svg id="staff" tabindex="0" role="img" aria-label="Treble staff. Click to add a note. Arrow keys move and change the selected note."></svg></div>
-    <p class="hint">Click the staff to add a note and drag a note to change its pitch. Keys: left and right pick a note, up and down move it a semitone (Shift for an octave), Delete removes it, Enter plays it, Space plays everything. Playback speed is approximate.</p>
+    <p class="hint">Click the staff to add a note and drag a note to change its pitch. Keys: left and right pick a note, up and down move it a semitone (Shift for an octave), Delete removes it, Enter plays it, Space plays or pauses the tune. Playback speed is approximate.</p>
 
     <div class="noteedit">
       <div class="row">
@@ -131,7 +135,7 @@
       <div class="legend">
         <span style="--c:var(--muted)">Instrument, end</span><span style="--c:var(--len)">Length</span><span style="--c:var(--vol)">Volume</span><span style="--c:var(--note)">Note</span><span class="free">Free</span>
       </div>
-      <p class="hint">Length and volume bytes are written only when they change. Patch ROM asks for your own A Link to the Past ROM, writes this tune into it and downloads a patched copy; the file is read in this browser tab and never uploaded. For tunes in the library, IPS patch downloads a small .ips file for an unheadered US ROM.</p>
+      <p class="hint">Length and volume bytes are written only when they change. Record asks for your own A Link to the Past ROM, writes this tune into it and downloads a patched copy; the file is read in this browser tab and never uploaded. For tunes in the library, IPS patch downloads a small .ips file for an unheadered US ROM.</p>
     </div>
   </section>
 </main>

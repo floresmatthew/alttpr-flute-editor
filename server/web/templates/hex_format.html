@@ -155,7 +155,7 @@ read the next byte b
 <li>To check you have the right ROM layout, look at <code>0xD0BF4</code>. It should hold <code>A0 23</code>, the pointer to the sound.</li>
 <li>A tune shorter than 21 bytes leaves the old bytes after its <code>00</code> in place. They are never played.</li>
 </ul>
-<p>To patch by hand, copy the tune's bytes into a hex editor at <code>0xD1750</code>. To patch without a hex editor, use the editor's Patch ROM button. It asks for your own ROM, checks for the <code>A0 23</code> pointer, detects a copier header, writes the tune at the right offset and downloads a patched copy. The file is read in your browser and is never uploaded, and your original is not changed. If the ROM's internal checksum was valid, it is recalculated. Keep a backup of your ROM anyway.</p>
+<p>To patch by hand, copy the tune's bytes into a hex editor at <code>0xD1750</code>. To patch without a hex editor, use the editor's Record button. It asks for your own ROM, checks for the <code>A0 23</code> pointer, detects a copier header, writes the tune at the right offset and downloads a patched copy. The file is read in your browser and is never uploaded, and your original is not changed. If the ROM's internal checksum was valid, it is recalculated. Keep a backup of your ROM anyway.</p>
 
 <h2>What is confirmed and what is not</h2>
 <div class="note-box">

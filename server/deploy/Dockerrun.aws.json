@@ -1,7 +1,7 @@
 {
   "AWSEBDockerrunVersion": "1",
   "Image": {
-    "Name": "ACCOUNT_ID.dkr.ecr.REGION.amazonaws.com/flute-library:latest",
+    "Name": "AWS_ACCOUNT_ID.dkr.ecr.us-east-2.amazonaws.com/flute-library:v1",
     "Update": "true"
   },
   "Ports": [

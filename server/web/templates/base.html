@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Flute Library{% endblock %} · Flute Library</title>
+<title>{% block title %}LttP Flute Library{% endblock %} · LttP Flute Library</title>
 <script src="/static/theme.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
@@ -12,7 +12,7 @@
 </head>
 <body data-page="{{ page|default('') }}">
 <nav class="nav" aria-label="Main">
-  <a class="brand" href="/">Flute Library</a>
+  <a class="brand" href="/">LttP Flute Library</a>
   <div class="links">
     <a href="/"{% if page == 'editor' %} aria-current="page"{% endif %}>Editor</a>
     <a href="/library"{% if page == 'library' %} aria-current="page"{% endif %}>Library</a>
@@ -30,16 +30,15 @@
     <a href="/admin/users"{% if page == 'users' %} aria-current="page"{% endif %}>Users</a>
     {% endif %}
   </div>
-  <button type="button" class="theme-btn" id="themeBtn" hidden>Dark</button>
   <div class="auth">
     {% if actor %}
       <span class="who">{{ actor.name }}</span>
-      {% if actor.top_role %}<span class="role">{{ actor.top_role }}</span>{% endif %}
       <form method="post" action="/auth/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Sign out</button></form>
     {% else %}
       <a class="signin" href="/auth/login">Sign in with Discord</a>
     {% endif %}
   </div>
+  <button type="button" class="theme-btn" id="themeBtn" hidden>Dark</button>
 </nav>
 
 {% with messages = get_flashed_messages(with_categories=true) %}

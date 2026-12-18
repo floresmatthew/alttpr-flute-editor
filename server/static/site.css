@@ -50,7 +50,6 @@ a{color:var(--accent-ink)}
 .theme-btn:hover{color:#FFFFFF;border-color:#8A857B}
 .auth{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:14px}
 .auth .who{color:#FFFFFF;font-weight:600}
-.auth .role{font-size:12px;background:#3A3833;color:#D9D5CC;border-radius:999px;padding:2px 8px}
 .auth .signin{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:#5865F2;color:#FFFFFF!important;font-weight:600}
 .auth button{min-height:44px;padding:0 6px;border:0;background:none;color:#D9D5CC;font:500 14px var(--sans);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .auth button:hover{color:#FFFFFF}

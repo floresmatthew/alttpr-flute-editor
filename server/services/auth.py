@@ -24,13 +24,6 @@ class Actor:
     def can(self, permission):
         return permission in self.permissions
 
-    @property
-    def top_role(self):
-        for r in ("admin", "moderator"):
-            if r in self.roles:
-                return r
-        return None
-
 
 def can(actor, permission):
     return actor is not None and actor.can(permission)

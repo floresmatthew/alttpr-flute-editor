@@ -42,7 +42,12 @@ def create_app(config=None):
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=cfg["COOKIE_SECURE"],
-        PERMANENT_SESSION_LIFETIME=timedelta(days=14),
+        # Its own cookie name, so another app on the same host (say localhost:8000) cannot
+        # overwrite this one's login. A sign-in lasts 30 days from the last visit:
+        # each request sends the cookie again with a fresh expiry, until the user signs out.
+        SESSION_COOKIE_NAME="flute_session",
+        PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+        SESSION_REFRESH_EACH_REQUEST=True,
         MAX_CONTENT_LENGTH=16 * 1024,
     )
     services = build_services(

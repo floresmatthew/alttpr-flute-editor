@@ -235,6 +235,28 @@ def test_role_management(world):
     assert admin.post("/api/users/%d/roles" % ad_id, json={"role": "admin", "action": "revoke"}, headers=H).status_code == 400
 
 
+def test_sign_in_lasts_30_days_from_last_visit(world):
+    from email.utils import parsedate_to_datetime
+    from datetime import datetime, timezone
+    app, client = world
+    c = app.test_client()
+    c.get("/auth/login")
+    with c.session_transaction() as s:
+        state = s["oauth_state"]
+    cookie = c.get("/auth/callback?code=alice&state=%s" % state).headers.get("Set-Cookie", "")
+    assert cookie.startswith("flute_session=") and "HttpOnly" in cookie
+    expires = parsedate_to_datetime(cookie.split("Expires=")[1].split(";")[0])
+    assert 29 <= (expires - datetime.now(timezone.utc)).days <= 30
+    renewed = c.get("/api/me").headers.get("Set-Cookie", "")   # every visit renews the 30 days
+    assert renewed.startswith("flute_session=")
+    expires = parsedate_to_datetime(renewed.split("Expires=")[1].split(";")[0])
+    assert 29 <= (expires - datetime.now(timezone.utc)).days <= 30
+    page = c.get("/").data.decode()
+    assert '<span class="who">Alice</span>' in page and 'class="role"' not in page
+    c.post("/auth/logout", headers=H)
+    assert c.get("/api/me").get_json()["user"] is None
+
+
 def test_csrf_and_logout(world):
     _, client = world
     alice = client("alice")
