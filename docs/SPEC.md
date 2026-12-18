@@ -2,7 +2,7 @@
 
 Version 1.0 · 2026-12-15 · Owner: Lumaga
 
-A browser tool for writing custom tunes for the flute (ocarina) sound effect in *The Legend of Zelda: A Link to the Past*, plus a community library where signed-in users share, moderate and rate tunes.
+A browser tool for writing custom tunes for the flute sound effect in *The Legend of Zelda: A Link to the Past*, plus a community library where signed-in users share, moderate and rate tunes.
 
 | Part | Where | Status |
 |---|---|---|
@@ -46,7 +46,7 @@ A ROM with a 512-byte copier header adds `0x200` to every file offset.
 
 | Byte | Meaning |
 |---|---|
-| `E0 0D` | Header: instrument `$0D` (ocarina). Always the first two bytes. |
+| `E0 0D` | Header: instrument `$0D` (flute). Always the first two bytes. |
 | `01`–`7F` | Length in ticks. Applies to the following notes until the next length. |
 | `00`–`7F` straight after a length | Volume. `00` is silent, a rest. |
 | `80`–`C7` | Note. Plays at the current length and volume. |

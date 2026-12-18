@@ -2,7 +2,7 @@
 
 A tune is the byte stream stored at ROM 0xD1750 (SNES $1A9750):
 
-    E0 0D            instrument change to $0D (ocarina)
+    E0 0D            instrument change to $0D (flute)
     LL VV NN ...     LL = length (01-7F), VV = volume (00-7F, optional after
                      the first), NN = note (80-C7). Further notes reuse the
                      last length and volume. Volume 00 is a rest.

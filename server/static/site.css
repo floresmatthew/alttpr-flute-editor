@@ -64,6 +64,12 @@ a{color:var(--accent-ink)}
 .card.accent{border:2px solid var(--accent)}
 .card h2{margin:0;font-size:17px;font-weight:700}
 .page-title{margin:0;font-size:26px;font-weight:700}
+/* ---- text pages (About, Release notes, Documentation) ---- */
+.page>main.prose{max-width:760px;gap:14px;font-size:16px;line-height:1.6}
+.prose h2{margin:16px 0 0;font-size:19px}
+.prose h3{margin:8px 0 -6px;font-size:16px}
+.prose p,.prose ul{margin:0}
+.prose li{margin:4px 0}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
 .row.end{align-items:flex-end}
 .grow{flex:1 1 auto}
