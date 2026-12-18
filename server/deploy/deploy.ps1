@@ -6,15 +6,15 @@
   Run from anywhere:  .\deploy\deploy.ps1
   It works out everything it can on its own:
     - the AWS account, from your sign-in, and the region, from your AWS CLI settings
-    - the ECR repository, from the image in Dockerrun.aws.json, which holds only "repo:tag"
-      (no account number), so the file is safe to commit
-    - the next version (v1, v2, ...): one past the highest of Dockerrun.aws.json, the tags in ECR
-      and the Beanstalk application versions, so a label is never reused
+    - the ECR repository, from Dockerrun.aws.json, which holds only the repository name
+      (no account number, no version) and is never changed by this script
+    - the next version (v1, v2, ...): one past the highest tag in ECR (and past any Beanstalk
+      application version, so a label is never reused)
     - the Beanstalk application and environment (when the account has just one)
     - ARM or Intel, from the environment's instance type
     - the S3 bucket Beanstalk uses for bundles
-  Then: tests, ECR sign-in, build and push, Dockerrun.aws.json (repo:tag) and flute-eb.zip
-  (the same file with the full ECR image name, which Beanstalk needs), upload,
+  Then: tests, ECR sign-in, build and push, flute-eb.zip (a copy of Dockerrun.aws.json with
+  the full ECR image name and version, which Beanstalk needs), upload,
   deploy, wait, and a /healthz check. It asks once before it changes anything in AWS.
 
   First it checks the AWS sign-in. If there is none, it opens the browser with "aws sso login"
@@ -75,10 +75,10 @@ foreach ($tool in "aws", "docker") {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Stop-Deploy "$tool is not installed or not on PATH." }
 }
 $runText = [IO.File]::ReadAllText($dockerrun)
-# "Name": "flute-library:v2" (an older file may still carry the full ECR name in front)
-$namePattern = '"Name"\s*:\s*"(?:[^"/]+/)?(?<repo>[^:"/]+):(?<tag>[^"]+)"'
-if ($runText -notmatch $namePattern) { Stop-Deploy "Could not find the image (repo:tag) in $dockerrun." }
-$repo = $Matches.repo; $currentTag = $Matches.tag
+# "Name": "flute-library". A registry in front or a :tag after is ignored; the version comes from ECR.
+$namePattern = '"Name"\s*:\s*"(?:[^"/]+/)?(?<repo>[^:"/]+)(?::[^"]*)?"'
+if ($runText -notmatch $namePattern) { Stop-Deploy "Could not find the image name in $dockerrun." }
+$repo = $Matches.repo
 
 $region = $Region
 if (-not $region) { $region = $env:AWS_REGION }
@@ -138,7 +138,7 @@ if (-not $Platform) {
 }
 
 Write-Step "Picking the next version"
-$known = @($currentTag)
+$known = @()
 $tags = Invoke-AwsJson @("ecr", "describe-images", "--repository-name", $repo, "--query", "imageDetails[].imageTags[]")
 if ($tags) { $known += $tags }
 $labels = Invoke-AwsJson @("elasticbeanstalk", "describe-application-versions", "--application-name", $appName,
@@ -147,7 +147,7 @@ if ($labels) { $known += $labels }
 $highest = ($known | ForEach-Object { Get-VersionNumber $_ } | Measure-Object -Maximum).Maximum
 $version = "v$([int]$highest + 1)"
 $image = "$registry/${repo}:$version"
-Write-Host "    live in Dockerrun.aws.json: $currentTag, highest anywhere: v$highest, next: $version"
+Write-Host "    highest in ECR and Beanstalk: v$highest, next: $version"
 
 # ---- tests ---------------------------------------------------------------------------
 if (-not $SkipTests) {
@@ -178,13 +178,12 @@ if ($LASTEXITCODE -ne 0) { Stop-Deploy "the ECR sign-in failed. Is the AWS CLI s
 
 Write-Step "Building and pushing $image"
 docker buildx build --platform $Platform -t $image --push $serverDir
-if ($LASTEXITCODE -ne 0) { Stop-Deploy "the build or push failed. Dockerrun.aws.json was not changed." }
+if ($LASTEXITCODE -ne 0) { Stop-Deploy "the build or push failed. Nothing was deployed." }
 
 # ---- bundle --------------------------------------------------------------------------------
-Write-Step "Writing Dockerrun.aws.json and flute-eb.zip"
+Write-Step "Writing flute-eb.zip"
 $utf8 = New-Object System.Text.UTF8Encoding $false   # no BOM
-# The committed file keeps only repo:tag. The bundle gets the full ECR name, which Beanstalk needs.
-[IO.File]::WriteAllText($dockerrun, ($runText -replace $namePattern, ('"Name": "' + "${repo}:$version" + '"')), $utf8)
+# Dockerrun.aws.json is left as it is. The bundle's copy gets the full ECR name and version.
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("flute-eb-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {

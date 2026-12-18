@@ -1,7 +1,7 @@
 {
   "AWSEBDockerrunVersion": "1",
   "Image": {
-    "Name": "flute-library:v2",
+    "Name": "flute-library",
     "Update": "true"
   },
   "Ports": [
