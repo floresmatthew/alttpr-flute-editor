@@ -2,9 +2,10 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from app import create_app, normalize_db_url
-from services.tune import TuneError, check_hex, normalize_title
+from services.tune import TuneError, check_hex, normalize_title, parse_hex, reverb, reverb_volume, build_ips
 
 ORIG = "E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00"
+ORIG_REVERB = "E0 0D 04 00 A8 08 28 AB B0 B2 B7 B2 60 B4 08 1E AB B0 B2 B7 B2 60 B4 00"   # 0xD1765 in the US ROM
 H = {"X-Requested-With": "fetch"}
 
 
@@ -25,11 +26,42 @@ def test_original_tune_is_valid():
     "E0 0D 08 46 FF 00",                                            # loop command not allowed
     "E0 0D 08 46 10 AB 00",                                         # volume followed by non-note
     "E0 0D 08 46 AB 08 00",                                         # length with no note
+    "E0 0D 08 00 00",                                               # volume 00 with no note
     "E0 0D 08 46 " + "AB " * 17 + "00",                             # 22 bytes
 ])
 def test_bad_tunes_rejected(bad):
     with pytest.raises(TuneError):
         check_hex(bad)
+
+
+def test_volume_zero_is_a_rest():
+    hx, notes = check_hex("E0 0D 04 00 A8 08 46 AB 00")
+    assert notes == 2
+
+
+# ---- reverb (SFX2 $3E) ------------------------------------------------
+def test_reverb_of_original_matches_the_game():
+    assert " ".join("%02X" % b for b in reverb(parse_hex(ORIG))) == ORIG_REVERB
+
+
+@pytest.mark.parametrize("v,want", [(70, 40), (60, 30), (100, 70), (40, 20), (127, 97), (1, 1), (0, 0)])
+def test_reverb_volume_30_lower_but_never_below_half(v, want):
+    assert reverb_volume(v) == want
+
+
+def test_reverb_is_three_bytes_longer_and_copies_rests():
+    t = parse_hex("E0 0D 08 46 AB 08 00 AB 08 46 B0 00")
+    assert reverb(t).hex(" ").upper() == "E0 0D 04 00 A8 08 28 AB 08 00 AB 08 28 B0 00"
+    full = parse_hex("E0 0D 08 46 " + "AB " * 16 + "00")   # 21 bytes
+    assert len(reverb(full)) == 24
+
+
+def test_ips_writes_tune_and_reverb():
+    t = parse_hex(ORIG)
+    ips = build_ips(t)
+    assert ips == (b"PATCH" + b"\x0d\x17\x50" + b"\x00\x15" + t
+                   + b"\x0d\x17\x65" + b"\x00\x18" + parse_hex(ORIG_REVERB) + b"EOF")
+    assert build_ips(t, header=True)[5:8] == b"\x0d\x19\x50"
 
 
 def test_formats_accepted():

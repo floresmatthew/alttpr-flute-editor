@@ -17,10 +17,10 @@ function validP(p){if(p<0x80||p>0xC7)return false;var s=stepOf(midiOf(p)).step;r
 function say(t,err){var m=$('msg');m.textContent=t||'';m.className='status'+(err?' err':'')}
 function currentHex(){return C.encode(notes).map(function(c){return hex2(c.b)}).join(' ')}
 
-/* A note at volume 1 is a rest: it is drawn as a rest symbol on the middle line. */
+/* A note at volume 0 is a rest: it is drawn as a rest symbol on the middle line. (Volume 1 is just quiet.) */
 var REST_PATH='<path d="M2.2 0L8.4 7.6C6.2 9.6 5.6 12.2 7.6 15L9.2 17C6.6 15.8 3.6 16.6 4.4 20C4.8 22.2 6.2 24 7.4 25.6C3.6 24.2 1 21.6 1.8 18.4C2.4 15.8 5 15.2 6.6 15.8L1.4 9.4C3.8 7.6 4.6 4.6 2.2 0Z"/>';
 var REST_Y=YB-20;
-function isRest(n){return n.vol===1}
+function isRest(n){return n.vol===0}
 var CLEF='<g transform="translate(0,40)" style="stroke:var(--ink);stroke-width:1.8;fill:none;stroke-linecap:round"><path d="M30 58 L30 120 C30 127 22 127 22 122"/><path d="M30 60 C25 52 31 48 34 54 C36 60 31 68 22 80 C14 92 14 104 22 108 C31 112 36 102 31 97 C27 93 20 96 22 102"/></g>';
 function render(){
   var cells=C.encode(notes), cost={};
@@ -68,6 +68,8 @@ function render(){
   for(var f=total;f<BUDGET;f++)ch+='<div class="cell free"><b>--</b><i>free</i></div>';
   $('cells').innerHTML=ch;
   $('used').textContent=total;
+  $('rvhex').textContent=C.reverb(cells.map(function(c){return c.b})).map(hex2).join(' ');
+  $('rvused').textContent=total+3;
   $('used').className=over?'over':'';
   $('free').innerHTML=over?'<span class="over">'+(total-BUDGET)+' over. Shorten the tune or reuse one length and volume.</span>':(BUDGET-total)+' free';
   if(!(hexDirty&&document.activeElement===$('hex'))){$('hex').value=currentHex();hexDirty=false}
@@ -193,14 +195,14 @@ $('semiUp').onclick=function(){shift(1)};$('semiDn').onclick=function(){shift(-1
 $('octUp').onclick=function(){shift(12)};$('octDn').onclick=function(){shift(-12)};
 $('del').onclick=function(){if(sel<0)return;notes.splice(sel,1);sel=Math.min(sel,notes.length-1);render()};
 $('dur').oninput=function(){var v=clampInt(this.value,1,127,brush.dur);brush.dur=v;edit(function(n){n.dur=v})};
-$('vol').oninput=function(){var v=clampInt(this.value,1,127,brush.vol);brush.vol=v;edit(function(n){n.vol=v})};
+$('vol').oninput=function(){var v=clampInt(this.value,0,127,brush.vol);brush.vol=v;edit(function(n){n.vol=v})};
 $('dur').onblur=$('vol').onblur=syncControls;
-var REST_MSG='Rest: volume 1 is almost silent. Changing volume costs 3 bytes, and so does changing back, so a rest in the middle of a tune uses about 6 bytes.';
+var REST_MSG='Rest: volume 0 is silent. Changing volume costs 3 bytes, and so does changing back, so a rest in the middle of a tune uses about 6 bytes.';
 function chip(parent,v,label,fn){var b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.dataset.v=v;b.setAttribute('aria-pressed','false');b.onclick=fn;parent.appendChild(b);return b}
 [4,8,16,24,32,48,96].forEach(function(v){chip($('chips'),v,String(v),function(){brush.dur=v;if(sel>=0)notes[sel].dur=v;render()})});
-[1,40,70,100].forEach(function(v){
-  var b=chip($('vchips'),v,String(v),function(){brush.vol=v;if(sel>=0)notes[sel].vol=v;render();if(v===1)say(REST_MSG)});
-  if(v===1){b.title=REST_MSG;b.setAttribute('aria-label','Rest (volume 1)');b.innerHTML='<svg width="10" height="22" viewBox="0 0 10 26" aria-hidden="true">'+REST_PATH+'</svg>'}
+[0,40,70,100].forEach(function(v){
+  var b=chip($('vchips'),v,String(v),function(){brush.vol=v;if(sel>=0)notes[sel].vol=v;render();if(v===0)say(REST_MSG)});
+  if(v===0){b.title=REST_MSG;b.setAttribute('aria-label','Rest (volume 0)');b.innerHTML='<svg width="10" height="22" viewBox="0 0 10 26" aria-hidden="true">'+REST_PATH+'</svg>'}
 });
 $('play').onclick=playAll;
 /* Esc hides the transport tooltips until the pointer or focus moves on. */
@@ -263,8 +265,9 @@ function patchRom(buf,name){
   if(size>16*1024*1024)throw new Error('That file is too large to be an A Link to the Past ROM.');
   if(size-h<0x100000)throw new Error('That ROM is smaller than 1 MB, so it is not A Link to the Past.');
   if(rom[PTR_AT+h]!==0xA0||rom[PTR_AT+h+1]!==0x23)throw new Error('This ROM does not have the flute sound where expected (the pointer at 0x'+(PTR_AT+h).toString(16).toUpperCase()+' should be A0 23). It may be a different version or region, so nothing was patched.');
-  var off=C.TUNE_AT+h;
+  var off=C.TUNE_AT+h, rv=C.reverb(data), roff=C.REVERB_AT+h;
   for(var i=0;i<data.length;i++)rom[off+i]=data[i];
+  for(var r=0;r<rv.length;r++)rom[roff+r]=rv[r];   /* the reverb that plays with it */
   var sum='';
   var n=size-h;
   if(n>=0x80000&&(n&(n-1))===0){
@@ -279,7 +282,7 @@ function patchRom(buf,name){
   }
   var m=/^(.*?)(\.[A-Za-z0-9]+)?$/.exec(name||'rom.sfc'),base=(m[1]||'rom').replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'rom',ext=m[2]||'.sfc';
   return {blob:new Blob([rom],{type:'application/octet-stream'}),name:base+'-flute'+ext,
-    msg:'Patched '+data.length+' bytes at 0x'+off.toString(16).toUpperCase()+(h?' (header detected)':'')+'.'+sum+' Saved as a new file.'};
+    msg:'Patched '+data.length+' bytes at 0x'+off.toString(16).toUpperCase()+' and its '+rv.length+'-byte reverb at 0x'+roff.toString(16).toUpperCase()+(h?' (header detected)':'')+'.'+sum+' Saved as a new file.'};
 }
 $('patch').onclick=function(){$('romfile').click()};
 $('romfile').onchange=function(){

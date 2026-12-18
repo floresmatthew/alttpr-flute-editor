@@ -2,6 +2,9 @@
    (IPS patches come from the server: /tracks/<id>.ips) */
 (function(){
 var BUDGET=21, BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK=12, TUNE_AT=0xD1750;
+/* The game plays a reverb with the flute (SFX2 $3E): the same notes, quieter and 4 ticks later.
+   It is built from the tune, never composed. services/tune.py builds the same bytes for IPS files. */
+var REVERB_AT=0xD1765, REVERB_BUDGET=24, REVERB_DELAY=[0x04,0x00,0xA8], REVERB_DROP=30;
 var NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function hex2(n){return (n<16?'0':'')+n.toString(16).toUpperCase()}
 function midiOf(p){return ANCHOR+(p-BASE)}
@@ -31,10 +34,21 @@ function parseHex(str){
   while(i<b.length){
     var x=b[i];
     if(x===0)break;
-    if(x<0x80){dur=x;i++;if(i<b.length&&b[i]>0&&b[i]<0x80){vol=b[i];i++}continue}
+    if(x<0x80){dur=x;i++;if(i<b.length&&b[i]<0x80){vol=b[i];i++}continue}  /* volume 00 is a rest */
     if(x<=0xC7){out.push({p:x,dur:dur,vol:vol});i++;continue}
     if(x===0xE0){i+=2;continue}
     throw new Error('Byte '+hex2(x)+' at position '+(i+1)+' is a command this editor does not handle.');
+  }
+  return out;
+}
+/* 30 lower, but never below half (rounded up), so a rest stays silent and 1 stays 1 */
+function reverbVolume(v){return Math.max(v-REVERB_DROP,Math.ceil(v/2))}
+/* tune bytes -> reverb bytes: header, a silent 4-tick note, then the tune with every volume lowered */
+function reverb(bytes){
+  var out=bytes.slice(0,2).concat(REVERB_DELAY),body=bytes.slice(2),i=0;
+  while(i<body.length){
+    var x=body[i++];out.push(x);
+    if(x>0&&x<0x80&&i<body.length-1&&body[i]<0x80)out.push(reverbVolume(body[i++]));
   }
   return out;
 }
@@ -44,6 +58,7 @@ function compact(hex){return String(hex||'').replace(/\s+/g,'')}
 var ctx=null,wave=null,live=[],timer=0,onEnd=null,held=false;
 function ac(){if(!ctx){var C=window.AudioContext||window.webkitAudioContext;ctx=new C()}if(ctx.state==='suspended')ctx.resume();return ctx}
 function voice(c,f,t0,dur,vol){
+  if(vol<=0)return;   /* a rest */
   if(!wave)wave=c.createPeriodicWave(new Float32Array([0,1,.18,.07,.03]),new Float32Array(5));
   var o=c.createOscillator(),g=c.createGain(),l=c.createOscillator(),lg=c.createGain(),pk=.3*Math.min(1,vol/100);
   o.setPeriodicWave(wave);o.frequency.value=f;l.frequency.value=5.5;lg.gain.value=f*.004;
@@ -88,8 +103,8 @@ function download(data,name){
   document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
 }
 
-window.FluteCore={BUDGET:BUDGET,MS_TICK:MS_TICK,TUNE_AT:TUNE_AT,hex2:hex2,midiOf:midiOf,nameOf:nameOf,
-  encode:encode,parseHex:parseHex,compact:compact,play:play,playHex:playHex,stop:stop,preview:preview,
+window.FluteCore={BUDGET:BUDGET,MS_TICK:MS_TICK,TUNE_AT:TUNE_AT,REVERB_AT:REVERB_AT,REVERB_BUDGET:REVERB_BUDGET,
+  hex2:hex2,midiOf:midiOf,nameOf:nameOf,encode:encode,parseHex:parseHex,reverb:reverb,compact:compact,play:play,playHex:playHex,stop:stop,preview:preview,
   pause:pause,resume:resume,playing:playing,paused:paused,
   download:download};
 })();

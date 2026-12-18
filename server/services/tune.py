@@ -3,19 +3,26 @@
 A tune is the byte stream stored at ROM 0xD1750 (SNES $1A9750):
 
     E0 0D            instrument change to $0D (ocarina)
-    LL VV NN ...     LL = length (01-7F), VV = volume (01-7F, optional after
+    LL VV NN ...     LL = length (01-7F), VV = volume (00-7F, optional after
                      the first), NN = note (80-C7). Further notes reuse the
-                     last length and volume.
-    00               end of sound
+                     last length and volume. Volume 00 is a rest.
+    00               end of sound (a 00 anywhere else must be a volume)
 
 The engine reads a byte below 0x80 that follows a length byte as a volume,
 so the grammar below mirrors what the SPC700 code actually does.
+
+The game plays a second sound with the flute (SFX2 $3E, at 0xD1765): the same
+notes, quieter and 4 ticks later, as a reverb. reverb() builds it from a tune.
 """
 import re
 import unicodedata
 
 MAX_BYTES = 21
 ROM_OFFSET = 0xD1750
+REVERB_OFFSET = 0xD1765
+REVERB_MAX_BYTES = 24        # 0xD1765-0xD177C; 0xD177D starts the next sound
+REVERB_DELAY = bytes([0x04, 0x00, 0xA8])   # a silent 4-tick note before the copy
+REVERB_DROP = 30
 HEADER_SIZE = 0x200
 INSTRUMENT = 0x0D
 NOTE_LO, NOTE_HI = 0x80, 0xC7
@@ -64,7 +71,7 @@ def validate_tune(data):
         if b < 0x80:
             dur = b
             i += 1
-            if i < n and 0 < body[i] < 0x80:
+            if i < n and body[i] < 0x80:
                 vol = body[i]
                 i += 1
                 if i >= n or not NOTE_LO <= body[i] <= NOTE_HI:
@@ -100,7 +107,34 @@ def normalize_title(title):
     return t
 
 
+def reverb_volume(v):
+    """30 lower, but never below half (rounded up), so a rest stays silent and 1 stays 1."""
+    return max(v - REVERB_DROP, (v + 1) // 2)
+
+
+def reverb(data):
+    """The reverb sound for a valid tune: the header, a silent 4-tick delay, then the
+    same bytes with every volume lowered. Always exactly 3 bytes longer than the tune."""
+    data = bytes(data)
+    out = bytearray(data[:2]) + REVERB_DELAY
+    body = data[2:]
+    i = 0
+    while i < len(body):
+        b = body[i]
+        out.append(b)
+        i += 1
+        if 0 < b < 0x80 and i < len(body) and body[i] < 0x80 and i < len(body) - 1:
+            out.append(reverb_volume(body[i]))   # the volume after a length
+            i += 1
+    return bytes(out)
+
+
+def _ips_record(off, data):
+    return off.to_bytes(3, "big") + len(data).to_bytes(2, "big") + bytes(data)
+
+
 def build_ips(data, header=False):
-    """One-record IPS patch that writes `data` at the flute SFX offset."""
-    off = ROM_OFFSET + (HEADER_SIZE if header else 0)
-    return b"PATCH" + off.to_bytes(3, "big") + len(data).to_bytes(2, "big") + bytes(data) + b"EOF"
+    """IPS patch that writes the tune at the flute offset and its reverb after it."""
+    h = HEADER_SIZE if header else 0
+    return (b"PATCH" + _ips_record(ROM_OFFSET + h, data)
+            + _ips_record(REVERB_OFFSET + h, reverb(data)) + b"EOF")

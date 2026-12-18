@@ -57,9 +57,9 @@ section.card,.card{display:block}
 <tbody>
 <tr><td><span class="b">E0 0D</span></td><td>Header: switch to instrument <code>$0D</code></td><td>Always the first two bytes. <code>$0D</code> is the ocarina instrument. The editor does not change it.</td></tr>
 <tr><td><span class="b len">01&ndash;7F</span></td><td>Length, in ticks</td><td>How long each following note plays, until the next length byte. The real time per tick is not documented here, so only ratios are exact: <code>60</code> is twelve times <code>08</code>.</td></tr>
-<tr><td><span class="b vol">01&ndash;7F</span></td><td>Volume</td><td>Only meaningful straight after a length byte. A small value is quiet, <code>46</code> is the original's main volume.</td></tr>
+<tr><td><span class="b vol">00&ndash;7F</span></td><td>Volume</td><td>Only meaningful straight after a length byte. A small value is quiet, <code>46</code> is the original's main volume, and <code>00</code> is silent: a rest.</td></tr>
 <tr><td><span class="b note">80&ndash;C7</span></td><td>Pitch: play a note</td><td>One semitone per step. 72 values, see the pitch table below.</td></tr>
-<tr><td><span class="b">00</span></td><td>End of sound</td><td>Must be the last byte, and can appear nowhere else.</td></tr>
+<tr><td><span class="b">00</span></td><td>End of sound</td><td>Must be the last byte. Anywhere else, a <code>00</code> must be a volume straight after a length.</td></tr>
 </tbody></table>
 <p>The sound engine also understands a few other commands: pitch slides, ties and rests, instrument changes and a loop. They are described under <a href="#more">More commands (untested)</a>. The editor does not write them yet.</p>
 
@@ -69,7 +69,7 @@ section.card,.card{display:block}
 read the next byte b
   00      stop
   01-7F   length = b
-          if the next byte is also 01-7F, volume = that byte
+          if the next byte is 00-7F, volume = that byte (00 = silent)
   80-C7   play note b for "length" ticks at "volume"</pre>
 <p>Notes keep the last length and volume, so a run of notes with the same length costs one byte each. This is why the original has five notes after <code>08 46</code> with no bytes between them.</p>
 
@@ -136,7 +136,7 @@ read the next byte b
 <tr><td style="white-space:nowrap"><span class="b">F1</span> <span class="b">DD</span> <span class="b">LL</span> <span class="b note">TT</span></td><td><strong>Slide.</strong> Bends the current note toward note <code>TT</code>. The bend starts <code>DD</code> ticks in and takes <code>LL</code> ticks.</td><td>4 bytes</td></tr>
 <tr><td style="white-space:nowrap"><span class="b">F9</span> <span class="b note">NN</span> <span class="b">DD</span> <span class="b">LL</span> <span class="b note">TT</span></td><td><strong>Play and slide.</strong> Plays note <code>NN</code>, then bends it toward <code>TT</code> the same way. Good for a swoop up or down into a note.</td><td>5 bytes</td></tr>
 <tr><td style="white-space:nowrap"><span class="b">C8</span></td><td><strong>Tie.</strong> Holds the note that is already sounding for another length, instead of playing a new one. Two notes of the same pitch joined by a tie sound like one long note.</td><td>1 byte</td></tr>
-<tr><td style="white-space:nowrap"><span class="b">C9</span></td><td><strong>Rest.</strong> Silence for the current length. If it works here, it is much cheaper than the volume-1 trick, which costs about 6 bytes.</td><td>1 byte</td></tr>
+<tr><td style="white-space:nowrap"><span class="b">C9</span></td><td><strong>Rest.</strong> Silence for the current length. If it works here, it is much cheaper than a volume-0 rest, which costs about 6 bytes.</td><td>1 byte</td></tr>
 <tr><td style="white-space:nowrap"><span class="b">E0</span> <span class="b">xx</span></td><td><strong>Change instrument.</strong> Allowed anywhere, not only at the start. <code>xx</code> is one of the 25 sound-effect instruments, <code>00</code> to <code>18</code>; <code>0D</code> is the ocarina.</td><td>2 bytes</td></tr>
 <tr><td style="white-space:nowrap"><span class="b">FF</span></td><td><strong>Loop.</strong> Starts the sound again from its first byte. It probably repeats until the game stops it, so avoid it in the flute.</td><td>1 byte</td></tr>
 </tbody></table>
@@ -151,16 +151,20 @@ read the next byte b
 <ul>
 <li>The tune is the sound effect numbered <code>13</code> in the second sound-effect list (written to <code>$012E</code>).</li>
 <li>Its bytes start at SNES address <code>$1A9750</code>, which is file offset <code>0xD1750</code> in a ROM without a copier header. Add <code>0x200</code> if the file has a 512-byte header.</li>
-<li>The slot is 21 bytes, up to <code>0xD1764</code>. The next sound effect, <code>$3E</code>, starts at <code>0xD1765</code> and must not be overwritten.</li>
+<li>The slot is 21 bytes, up to <code>0xD1764</code>.</li>
+<li>The next sound effect, <code>$3E</code>, is the flute's reverb, 24 bytes from <code>0xD1765</code> to <code>0xD177C</code>. The game plays it at the same time as the tune (the flute's accompaniment byte at <code>0xD0C60</code> is <code>3E</code>). It holds the same notes, quieter, after a silent 4-tick note:
+<pre>tune     E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00
+reverb   E0 0D <b>04 00 A8</b> 08 28 AB B0 B2 B7 B2 60 B4 08 1E AB B0 B2 B7 B2 60 B4 00</pre>
+The editor builds the reverb from your tune the same way: it adds <code>04 00 A8</code> after the header and lowers every volume by 30, but never below half. It is always 3 bytes longer than the tune, so any tune that fits fills at most the 24 bytes.</li>
 <li>To check you have the right ROM layout, look at <code>0xD0BF4</code>. It should hold <code>A0 23</code>, the pointer to the sound.</li>
-<li>A tune shorter than 21 bytes leaves the old bytes after its <code>00</code> in place. They are never played.</li>
+<li>A tune shorter than 21 bytes, or a reverb shorter than 24, leaves the old bytes after its <code>00</code> in place. They are never played.</li>
 </ul>
-<p>To patch by hand, copy the tune's bytes into a hex editor at <code>0xD1750</code>. To patch without a hex editor, use the editor's Record button. It asks for your own ROM, checks for the <code>A0 23</code> pointer, detects a copier header, writes the tune at the right offset and downloads a patched copy. The file is read in your browser and is never uploaded, and your original is not changed. If the ROM's internal checksum was valid, it is recalculated. Keep a backup of your ROM anyway.</p>
+<p>To patch by hand, copy the tune's bytes into a hex editor at <code>0xD1750</code> and its reverb (shown in the editor's Details) at <code>0xD1765</code>. To patch without a hex editor, use the editor's Record button. It asks for your own ROM, checks for the <code>A0 23</code> pointer, detects a copier header, writes the tune and its reverb at the right offsets and downloads a patched copy. The file is read in your browser and is never uploaded, and your original is not changed. If the ROM's internal checksum was valid, it is recalculated. Keep a backup of your ROM anyway.</p>
 
 <h2>What is confirmed and what is not</h2>
 <div class="note-box">
 <p><strong>Confirmed:</strong> the offsets, by checking the pointer at <code>0xD0BF4</code> in one ROM, and the byte layout, by decoding the original bytes against the sound engine's code in the US disassembly, that <code>AB</code> is D5, and that a patched randomizer ROM plays the new tune.</p>
-<p><strong>Not tested:</strong> how long a tick lasts in real time, and ROM versions and regions other than the US one. Test every patched ROM in an emulator.</p>
+<p><strong>Not tested:</strong> a volume-0 rest in the middle of a tune, a patched reverb in the game, how long a tick lasts in real time, and ROM versions and regions other than the US one. Test every patched ROM in an emulator.</p>
 </div>
 </div>
 {% endblock %}

@@ -21,7 +21,7 @@ A browser tool for writing custom tunes for the flute (ocarina) sound effect in 
 
 ### Out of scope (for now)
 - The longer flute tune that plays when the flute is activated (SFX1 `$17` plus `$18`, two voices).
-- Using the 24 bytes of SFX2 `$3E` (planned: enhancement E1, §10).
+- Composing SFX2 `$3E` separately. It is always built from the tune as a reverb (§2.5); turning it off for more room is enhancement E1, §10.
 - Rearranging the sound-effect block to free more space (planned: enhancement E2, §10).
 - Distributing BPS patch files. (IPS patches of library tunes are generated in the browser; see the editor page.)
 - Storing or transmitting ROM data of any kind.
@@ -36,7 +36,8 @@ A browser tool for writing custom tunes for the flute (ocarina) sound effect in 
 |---|---|---|
 | SFX2 pointer table entry `$13` | `$1A8BF4` | `0xD0BF4`, holds `A0 23` |
 | Flute sound (SFX2 `$13`) | `$1A9750` | `0xD1750`–`0xD1764` (21 bytes) |
-| Next sound (SFX2 `$3E`), must not be overwritten | `$1A9765` | `0xD1765` |
+| Reverb (SFX2 `$3E`), built from the tune (§2.5) | `$1A9765` | `0xD1765`–`0xD177C` (24 bytes) |
+| SFX2 pointer table entry `$3E` | `$1A8C4A` | `0xD0C4A`, holds `B5 23` (ARAM `$23B5`, confirmed in a US ROM) |
 | SFX2 accompaniment entry for `$13` | `$1A8C60` | `0xD0C60`, holds `3E` |
 
 A ROM with a 512-byte copier header adds `0x200` to every file offset.
@@ -47,15 +48,17 @@ A ROM with a 512-byte copier header adds `0x200` to every file offset.
 |---|---|
 | `E0 0D` | Header: instrument `$0D` (ocarina). Always the first two bytes. |
 | `01`–`7F` | Length in ticks. Applies to the following notes until the next length. |
-| `01`–`7F` straight after a length | Volume. |
+| `00`–`7F` straight after a length | Volume. `00` is silent, a rest. |
 | `80`–`C7` | Note. Plays at the current length and volume. |
-| `00` | End of sound. Last byte only. |
+| `00` | End of sound when read where a length or note could be. Anywhere else it must be a volume. |
 
-**Reading rule:** a byte below `80` is a length, and if the next byte is also below `80` (and not `00`), that byte is a volume.
+**Reading rule:** a byte below `80` is a length, and if the next byte is also below `80` (including `00`), that byte is a volume.
 
 **Pitch:** `$AB` = D5 (confirmed by ear). A note's byte is its MIDI number plus `0x61`, so the range runs from `$80` (G1) to `$C7` (F#7).
 
 **Original tune:** `E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00`
+
+**Original reverb:** `E0 0D 04 00 A8 08 28 AB B0 B2 B7 B2 60 B4 08 1E AB B0 B2 B7 B2 60 B4 00`
 
 ### 2.3 Encoding rules (editor output)
 
@@ -72,13 +75,24 @@ The budget is 21 bytes. The header (2) and end byte (1) leave 18 bytes for notes
 
 A submitted tune is valid only if all of these hold:
 - It is 6 to 21 bytes long.
-- It starts with `E0 0D` and ends with `00`, and `00` appears nowhere else.
+- It starts with `E0 0D` and ends with `00`, and any other `00` is a volume straight after a length.
 - The first note has both a length and a volume before it.
 - Every length or volume byte is followed by a note in `80`–`C7`.
 - It has at least one note.
 - It contains no other command bytes (for example `F1`, `F9`, `FF`).
 
 Accepted input forms are `E0 0D ...`, `e00d...` and `0xE0,0x0D,...`. Hex is stored normalized as uppercase pairs separated by single spaces.
+
+### 2.5 Reverb (SFX2 `$3E`)
+
+The flute's accompaniment byte (`0xD0C60`, `3E`) makes the game play SFX2 `$3E` on a second channel at the same time as the tune. `$3E` is the tune again, softer and 4 ticks late, which gives the flute its reverb. The editor never composes it: it is always built from the tune.
+
+- **Delay:** insert `04 00 A8` after the header: a 4-tick note at volume 0.
+- **Volumes:** every volume byte becomes `max(v − 30, ceil(v / 2))`. 70 → 40 and 60 → 30 (as in the original), 100 → 70, 40 → 20, 1 → 1, 0 → 0.
+- **Everything else** is copied unchanged.
+- **Size:** always the tune's size plus 3, so a tune of at most 21 bytes gives a reverb of at most 24 (`0xD1765`–`0xD177C`). `0xD177D` starts the next sound.
+- **Built in two places:** `reverb()` in `static/core.js` (Record, Details) and in `services/tune.py` (IPS files). A test checks that the original tune gives the original reverb exactly.
+- **Playback:** the editor and library play the tune only, without the reverb (for now).
 
 ---
 
@@ -94,9 +108,9 @@ Accepted input forms are `E0 0D ...`, `e00d...` and `0xE0,0x0D,...`. Hex is stor
 - **Selected-note controls:** flat and sharp (±1 semitone), octave down and up, Delete, Length input, Volume input.
 - **Length buttons:** 4, 8, 16, 24, 32, 48, 96.
 - **Volume buttons:**
-  - **Values:** 1 (Rest), 40, 70, 100.
-  - **Range:** 1–127 (`$7F`); 70 (`$46`) is the original's main volume.
-  - **Rest cost:** selecting "1 (Rest)" shows its cost: about 6 bytes in mid-tune, 3 for the rest and 3 to return to normal volume.
+  - **Values:** Rest (volume 0), 40, 70, 100. Volume 1 is just quiet, not a rest.
+  - **Range:** 0–127 (`$7F`); 70 (`$46`) is the original's main volume.
+  - **Rest cost:** selecting Rest shows its cost: about 6 bytes in mid-tune, 3 for the rest and 3 to return to normal volume.
 - **Keyboard:**
   - **Left and right:** select the previous or next note.
   - **Up and down:** move the selected note a semitone, or an octave with Shift.
@@ -300,7 +314,7 @@ The editor exists twice, at the root and in `server/static/`, until GitHub Pages
 ---
 
 ## 9. Possible next steps
-1. **Draw rests:** draw volume-1 notes as rest symbols.
+1. **Pointer check for `$3E`:** also check `B5 23` at `0xD0C4A` before Record patches (confirmed in a US ROM).
 2. **Randomizer integration:** add a flute tune option to a randomizer branch, passed as the share-link hex string.
 3. **Retire GitHub Pages:** serve one copy of the editor from AWS.
 
@@ -321,7 +335,7 @@ Everything below depends on these facts from the US disassembly (`sound.asm`, `s
 
 ### E1. Accompaniment toggle (near term)
 
-Let tunes use SFX2 `$3E`'s space by turning the flute's accompaniment off.
+Let tunes use SFX2 `$3E`'s space by turning the flute's accompaniment off. This trades the reverb (§2.5) for 24 more bytes.
 
 **Behavior**
 - **Toggle:** a new option, "Accompaniment track ($3E)", **off by default**, labeled "Only turn this on if you know what you're doing."
@@ -331,8 +345,7 @@ Let tunes use SFX2 `$3E`'s space by turning the flute's accompaniment off.
   - **Ending byte:** the tune must not run past `0xD177C`. `0xD177D` is the start of SFX2 `$12`.
 - **On:**
   - **Budget:** 21 bytes, the same as today.
-  - **Patch ROM:** writes the tune and sets `0xD0C60` to `3E`.
-  - **Second voice:** `$3E` keeps playing as the second voice. If an earlier patch overwrote `$3E`, its original 24 bytes are restored first.
+  - **Patch ROM:** writes the tune and its reverb (§2.5), and sets `0xD0C60` to `3E`. This is what Record does today.
 - **Pre-patch checks:** besides `A0 23` at `0xD0BF4`, require `0xD0C60` to be `3E` or `00`, plus header offset in both cases.
 - **Editor display:** the byte bar shows 45 or 21 cells to match the mode. A tune over 21 bytes cannot be used with accompaniment on.
 
@@ -346,7 +359,6 @@ Let tunes use SFX2 `$3E`'s space by turning the flute's accompaniment off.
 - **Docs page:** describe both layouts and the `0xD0C60` byte.
 
 **Open questions**
-- **What `$3E` holds:** someone needs to decode its 24 bytes, `0xD1765`–`0xD177C`. Your buddy believes it is the same notes, quieter and offset as an echo. The editor needs those original bytes to restore it.
 - **Other triggers:** no game code found plays SFX2 `$3E` directly. The search only covered literal loads, and the randomizer has not been checked.
 - **Emulator test:** play the flute with accompaniment off and a 45-byte tune, then play through other sounds to confirm nothing else breaks.
 

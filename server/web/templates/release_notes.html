@@ -28,6 +28,13 @@
     <li>Eject clears the staff. It asks first if there are notes on it.</li>
     <li>The Rest volume button shows a rest symbol, and rests show as rests on the staff.</li>
   </ul>
+  <h3>Sound</h3>
+  <ul>
+    <li>Your tune now gets its own reverb. The game plays a softer copy of the flute 4 ticks late, and until now that copy was always the original melody. Record and IPS patches now write a copy built from your tune, 30 quieter (never below half), right after it in the ROM.</li>
+    <li>Details shows the reverb's bytes, read-only.</li>
+    <li>A rest is now volume 0, which is silent. Volume 1 is just a very quiet note.</li>
+    <li>Hex with a 00 volume, like <code>04 00</code>, now loads and passes the checks.</li>
+  </ul>
   <h3>Everywhere</h3>
   <ul>
     <li>The site is now called LttP Flute Library.</li>
