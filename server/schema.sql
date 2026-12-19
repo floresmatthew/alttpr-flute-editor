@@ -64,7 +64,7 @@ CREATE TABLE tracks (
 	rating_count INTEGER NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
-	CONSTRAINT tracks_byte_len CHECK (byte_len BETWEEN 4 AND 21), 
+	CONSTRAINT tracks_byte_len CHECK (byte_len BETWEEN 4 AND 45), 
 	CONSTRAINT tracks_status CHECK (status IN ('pending','approved','rejected')), 
 	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE, 
 	UNIQUE (hex), 

@@ -70,6 +70,8 @@ function render(){
   $('used').textContent=total;
   $('used').className=over?'over':'';
   $('free').innerHTML=over?'<span class="over">'+(total-BUDGET)+' over. Shorten the tune or reuse one length and volume.</span>':(BUDGET-total)+' free';
+  var noRvb=!over&&!C.hasReverb(total);   /* past 21 bytes the tune takes the reverb's space */
+  document.querySelectorAll('.rvtag').forEach(function(t){t.hidden=!noRvb});
   if(!(hexDirty&&document.activeElement===$('hex'))){$('hex').value=currentHex();hexDirty=false}
   var secs=notes.reduce(function(a,n){return a+n.dur},0)*C.MS_TICK/1000;
   $('total').textContent=notes.length+(notes.length===1?' note':' notes')+' · about '+secs.toFixed(1)+' s';
@@ -222,7 +224,7 @@ function copyText(t,ok,fallback){
 $('copy').onclick=function(){var t=currentHex();copyText(t,'',function(){$('hex').select();say('Select the text and copy it.')})};
 function shareUrl(){return location.origin+'/?t='+C.compact(currentHex())}
 $('share').onclick=function(){
-  if(C.encode(notes).length>BUDGET){say('That tune is over the 21-byte limit, so it cannot be shared yet.',true);return}
+  if(C.encode(notes).length>BUDGET){say('That tune is over the '+BUDGET+'-byte limit, so it cannot be shared yet.',true);return}
   var u=shareUrl();copyText(u,'',function(){prompt('Copy this link:',u)});
 };
 function load(s){try{notes=C.parseHex(s);sel=-1;hexDirty=false;say('');render();return true}catch(e){say(e.message,true);return false}}
@@ -254,19 +256,35 @@ document.addEventListener('keydown',function(e){
   e.preventDefault();
 });
 
+/* Esc hides the "No reverb" tooltip until the pointer or focus moves on. */
+document.querySelectorAll('.rvtag').forEach(function(t){
+  t.addEventListener('keydown',function(e){if(e.key==='Escape')t.classList.add('notip')});
+  t.addEventListener('mouseleave',function(){t.classList.remove('notip')});
+  t.addEventListener('focusout',function(){t.classList.remove('notip')});
+});
+
 /* ---- Record: patch your own ROM (works for any tune, in the library or not) ---- */
-var PTR_AT=0xD0BF4;
+var PTR_AT=0xD0BF4, REVERB_PTR_AT=0xD0C4A;
+function hexAt(o){return '0x'+o.toString(16).toUpperCase()}
 function patchRom(buf,name){
   var data=C.encode(notes).map(function(c){return c.b});
-  if(data.length>BUDGET){throw new Error('That tune is over the 21-byte limit, so it would spill into other data.')}
+  if(data.length>BUDGET){throw new Error('That tune is over the '+BUDGET+'-byte limit, so it would spill into other data.')}
   var rom=new Uint8Array(buf),size=rom.length,h=size%1024;
   if(h!==0&&h!==512)throw new Error('That file does not look like a SNES ROM (its size is not a whole number of 1 KB blocks, with or without a 512-byte header).');
   if(size>16*1024*1024)throw new Error('That file is too large to be an A Link to the Past ROM.');
   if(size-h<0x100000)throw new Error('That ROM is smaller than 1 MB, so it is not A Link to the Past.');
-  if(rom[PTR_AT+h]!==0xA0||rom[PTR_AT+h+1]!==0x23)throw new Error('This ROM does not have the flute sound where expected (the pointer at 0x'+(PTR_AT+h).toString(16).toUpperCase()+' should be A0 23). It may be a different version or region, so nothing was patched.');
-  var off=C.TUNE_AT+h, rv=C.reverb(data), roff=C.REVERB_AT+h;
+  var odd=' It may be a different version or region, so nothing was patched.';
+  if(rom[PTR_AT+h]!==0xA0||rom[PTR_AT+h+1]!==0x23)throw new Error('This ROM does not have the flute sound where expected (the pointer at '+hexAt(PTR_AT+h)+' should be A0 23).'+odd);
+  if(rom[REVERB_PTR_AT+h]!==0xB5||rom[REVERB_PTR_AT+h+1]!==0x23)throw new Error('This ROM does not have the flute reverb where expected (the pointer at '+hexAt(REVERB_PTR_AT+h)+' should be B5 23).'+odd);
+  var acc=rom[C.ACCOMP_AT+h];
+  if(acc!==C.ACCOMP_REVERB&&acc!==C.ACCOMP_NONE)throw new Error('This ROM has an unexpected byte at '+hexAt(C.ACCOMP_AT+h)+' (it should be 3E or 00).'+odd);
+  var off=C.TUNE_AT+h;
   for(var i=0;i<data.length;i++)rom[off+i]=data[i];
-  for(var r=0;r<rv.length;r++)rom[roff+r]=rv[r];   /* the reverb that plays with it */
+  if(C.hasReverb(data.length)){   /* the reverb that plays with it, switched on */
+    var rv=C.reverb(data),roff=C.REVERB_AT+h;
+    for(var r=0;r<rv.length;r++)rom[roff+r]=rv[r];
+    rom[C.ACCOMP_AT+h]=C.ACCOMP_REVERB;
+  }else rom[C.ACCOMP_AT+h]=C.ACCOMP_NONE;   /* a longer tune uses the reverb's space, so it is switched off */
   var n=size-h;
   if(n>=0x80000&&(n&(n-1))===0){
     var c=0x7FDC+h,old=rom[c]|(rom[c+1]<<8),oc=rom[c+2]|(rom[c+3]<<8);
@@ -307,7 +325,7 @@ window.Flute={
 };
 (function(){
   var t=null;try{t=new URLSearchParams(location.search).get('t')}catch(e){}
-  if(t&&/^[0-9a-fA-F]{2,64}$/.test(t)&&t.length%2===0){
+  if(t&&/^[0-9a-fA-F]{2,90}$/.test(t)&&t.length%2===0){
     var h=t.match(/../g).join(' ').toUpperCase();
     try{var ns=C.parseHex(h);if(!ns.length)throw new Error('it has no notes');notes=ns;sel=-1;render();return}
     catch(e){load(ORIGINAL,true);say('The shared link has a tune that could not be read, so the original was loaded. ('+e.message+')',true);return}

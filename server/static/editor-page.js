@@ -25,7 +25,7 @@ function show(state,info){
     $('submit').disabled=!canSubmit||!n||over;
     if(canSubmit){
       var hint=$('submitHint');
-      hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the 21-byte limit. Shorten it before you submit.':'';
+      hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the 45-byte limit. Shorten it before you submit.':'';
       hint.hidden=!hint.textContent;
     }
     return;
@@ -82,7 +82,7 @@ function syncEdit(){
   var changed=F.hex()!==editing.hex||$('editTitle').value.trim()!==editing.title;
   $('editSave').disabled=!n||over||!changed||!$('editTitle').value.trim();
   hint.className='hint';
-  hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the 21-byte limit. Shorten it before you save.':EDIT_HINT;
+  hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the 45-byte limit. Shorten it before you save.':EDIT_HINT;
 }
 function startEdit(){
   if(!current||!current.edit)return;

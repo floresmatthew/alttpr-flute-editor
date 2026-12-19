@@ -70,10 +70,15 @@ class RoleAudit(Base):
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, default=utcnow)
 
 
+# The longest tune: 45 bytes, 0xD1750-0xD177C (services/tune.py checks the same).
+# db.init_schema updates this check in a database made when the limit was 21.
+TRACK_BYTE_LEN_CHECK = "byte_len BETWEEN 4 AND 45"
+
+
 class Track(Base):
     __tablename__ = "tracks"
     __table_args__ = (
-        CheckConstraint("byte_len BETWEEN 4 AND 21", name="tracks_byte_len"),
+        CheckConstraint(TRACK_BYTE_LEN_CHECK, name="tracks_byte_len"),
         CheckConstraint("status IN ('pending','approved','rejected')", name="tracks_status"),
         Index("ix_tracks_status_created", "status", "created_at"),
         Index("ix_tracks_user", "user_id"),

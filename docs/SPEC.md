@@ -13,7 +13,7 @@ A browser tool for writing custom tunes for the flute sound effect in *The Legen
 ## 1. Scope
 
 ### In scope
-- Composing a tune on a staff that fits the 21-byte flute sound slot.
+- Composing a tune on a staff that fits the flute sound slot: 45 bytes, or 21 to keep the reverb.
 - Copying the tune as hex or as a share link, and loading a tune from hex.
 - Patching the user's own ROM in the browser.
 - Discord sign-in, submissions, moderation, 1–5 star ratings, role management.
@@ -34,10 +34,11 @@ A browser tool for writing custom tunes for the flute sound effect in *The Legen
 | Item | SNES address | File offset |
 |---|---|---|
 | SFX2 pointer table entry `$13` | `$1A8BF4` | `0xD0BF4`, holds `A0 23` |
-| Flute sound (SFX2 `$13`) | `$1A9750` | `0xD1750`–`0xD1764` (21 bytes) |
+| Flute sound (SFX2 `$13`) | `$1A9750` | `0xD1750`–`0xD1764` (21 bytes), or up to `0xD177C` (45 bytes) for a tune without reverb |
 | Reverb (SFX2 `$3E`), built from the tune (§2.5) | `$1A9765` | `0xD1765`–`0xD177C` (24 bytes) |
 | SFX2 pointer table entry `$3E` | `$1A8C4A` | `0xD0C4A`, holds `B5 23` (ARAM `$23B5`, confirmed in a US ROM) |
-| SFX2 accompaniment entry for `$13` | `$1A8C60` | `0xD0C60`, holds `3E` |
+| SFX2 accompaniment entry for `$13` | `$1A8C60` | `0xD0C60`, holds `3E` (reverb on) or `00` (off) |
+| Next sound (SFX2 `$12`) | `$1A977D` | `0xD177D`, never written |
 
 A ROM with a 512-byte copier header adds `0x200` to every file offset.
 
@@ -68,12 +69,12 @@ A ROM with a 512-byte copier header adds `0x200` to every file offset.
 | Volume (length repeated) | 3 (`LL VV NN`) |
 | First note | 3 (`LL VV NN`) |
 
-The budget is 21 bytes. The header (2) and end byte (1) leave 18 bytes for notes.
+The budget is 45 bytes. The header (2) and end byte (1) leave 42 bytes for notes. A tune of 21 bytes or fewer keeps the reverb.
 
 ### 2.4 Validation (server, `services/tune.py`)
 
 A submitted tune is valid only if all of these hold:
-- It is 6 to 21 bytes long.
+- It is 6 to 45 bytes long.
 - It starts with `E0 0D` and ends with `00`, and any other `00` is a volume straight after a length.
 - The first note has both a length and a volume before it.
 - Every length or volume byte is followed by a note in `80`–`C7`.
@@ -91,6 +92,8 @@ The flute's accompaniment byte (`0xD0C60`, `3E`) makes the game play SFX2 `$3E` 
 - **Volumes:** every volume byte becomes `max(v − 30, ceil(v / 2))`. 70 → 40 and 60 → 30 (as in the original), 100 → 70, 40 → 20, 1 → 1, 0 → 0.
 - **Everything else** is copied unchanged.
 - **Size:** always the tune's size plus 3, so a tune of at most 21 bytes gives a reverb of at most 24 (`0xD1765`–`0xD177C`). `0xD177D` starts the next sound.
+- **Longer tunes (22–45 bytes):** the tune runs on into `$3E`'s space, so there is no reverb. Record and IPS patches write `00` at `0xD0C60`, and the game plays only the tune. A short tune writes its reverb and sets `0xD0C60` back to `3E`.
+- **Editor display:** a "No reverb" tag, with a tooltip, shows next to the note count and the byte readout while a tune is 22–45 bytes.
 - **Built in two places:** `reverb()` in `static/core.js` (Record) and in `services/tune.py` (IPS files). The editor does not display it; the docs page explains it. A test checks that the original tune gives the original reverb exactly.
 - **Playback:** the editor and library play the tune only, without the reverb (for now).
 
@@ -120,22 +123,23 @@ The flute's accompaniment byte (`0xD0C60`, `3E`) makes the game play SFX2 `$3E` 
 - **Playback:** Play and Stop use a synthesized tone at a fixed 12 ms per tick. Note lengths are correct relative to each other, but absolute speed is approximate.
 
 ### 3.2 Byte bar
-- **Readout:** "N of 21 bytes used", the bytes still free (or how far over), and the hex cells colored by role (header/end, length, volume, pitch).
+- **Readout:** "N of 45 bytes used", the bytes still free (or how far over), and the hex cells colored by role (header/end, length, volume, pitch).
 - **Actions:** Copy hex, Copy link, Patch ROM…, and Load bytes (paste box with Load, Clear and Restore original).
 - **Mobile (≤ 700 px):** the bar collapses to one row with a "Bytes and patch" toggle. When open it scrolls on its own, up to 55% of the screen height.
 
 ### 3.3 Share links
 - **Format:** `<page>?t=<hex without spaces>`, for example `?t=E00D0846ABB2B700`.
 - **Loading:** a valid link loads the tune on page open. An invalid link, one with no notes, or junk in it falls back to the original tune with a message.
-- **Over budget:** Copy link refuses a tune over 21 bytes.
+- **Over budget:** Copy link refuses a tune over 45 bytes.
+- **Length:** links carry up to 45 bytes (90 hex digits).
 
 ### 3.4 Patch ROM
 The file never leaves the browser.
 1. The user picks a `.sfc`, `.smc`, `.rom` or `.bin` file.
 2. **Size:** the size must be a multiple of 1 KB, optionally plus 512 bytes. Unheadered size 1–16 MB.
 3. **Header:** a size ending in 512 bytes is treated as a copier header and adds `0x200` to every offset.
-4. **Pointer check:** the pointer at `0xD0BF4` (plus header) must be `A0 23`, otherwise nothing is patched.
-5. **Write:** the tune's bytes are written at `0xD1750` (plus header).
+4. **Pointer checks:** `0xD0BF4` must be `A0 23`, `0xD0C4A` must be `B5 23`, and `0xD0C60` must be `3E` or `00` (all plus header), otherwise nothing is patched.
+5. **Write:** the tune's bytes are written at `0xD1750` (plus header). A tune of up to 21 bytes also gets its reverb at `0xD1765` and `3E` at `0xD0C60`. A longer tune gets `00` at `0xD0C60`.
 6. **Checksum:** recalculated at `$FFDC`, but only when the ROM is a power-of-two size and the old checksum was valid.
 7. **Download:** the result downloads as `<original name>-flute.<ext>`, and the original file is untouched.
 
@@ -306,17 +310,15 @@ Each layer calls only the one below it: `web` never touches `data`. `tests/test_
 ## 8. Known limits
 - **Tick length:** the real duration of a tick is not measured, so playback speed is approximate.
 - **ROM coverage:** only the US ROM layout is supported and checked.
-- **Schema changes:** the app creates missing tables but does not migrate existing ones. The first schema change needs a migration tool, for example Alembic.
+- **Schema changes:** the app creates missing tables but does not migrate existing ones. The one change so far, widening the `tracks_byte_len` check from 21 to 45, is done by hand in `init_schema` (Postgres only). The next one should bring in a migration tool, for example Alembic.
 - **Rejected tunes:** a rejected tune's hex stays reserved, so it cannot be resubmitted.
 
 ---
 
 ## 9. Possible next steps
-1. **Pointer check for `$3E`:** also check `B5 23` at `0xD0C4A` before Record patches (confirmed in a US ROM).
-2. **Randomizer integration:** add a flute tune option to a randomizer branch, passed as the share-link hex string.
-3. **Faster playback:** the staff plays a little slower than the game, which makes it hard to judge how a tune will sound. Measure the real tick length (see §8) and speed playback up to match.
-4. **Longer tunes (45 bytes):** cut the reverb track (SFX2 `$3E`, 24 bytes) and give its bytes to the tune, for a limit of 45 instead of 21. The plan is E1 in §10.
-5. **The long flute track:** find the longer tune that plays when you activate the flute, and let the editor compose it. E2 in §10 lists the likely entries, SFX1 `$17` and `$18`, which still need confirming.
+1. **Randomizer integration:** add a flute tune option to a randomizer branch, passed as the share-link hex string.
+2. **Faster playback:** the staff plays a little slower than the game, which makes it hard to judge how a tune will sound. Measure the real tick length (see §8) and speed playback up to match.
+3. **The long flute track:** find the longer tune that plays when you activate the flute, and let the editor compose it. E2 in §10 lists the likely entries, SFX1 `$17` and `$18`, which still need confirming.
 
 ---
 
@@ -333,34 +335,13 @@ Everything below depends on these facts from the US disassembly (`sound.asm`, `s
 - **Other gaps in sound memory:** `$3C70`–`$3CFF`, `$3DAE`–`$3DFF` and `$3EE1`–`$3FFF`. These are not next to the block.
 - **Unused entries:** the disassembly labels 18 entries in the block as unused, `0x190` (400) bytes in total. None is referenced by the pointer tables it lists.
 
-### E1. Accompaniment toggle (near term)
+### E1. Longer tunes (done, 2026-12-18)
 
-Let tunes use SFX2 `$3E`'s space by turning the flute's accompaniment off. This trades the reverb (§2.5) for 24 more bytes.
-
-**Behavior**
-- **Toggle:** a new option, "Accompaniment track ($3E)", **off by default**, labeled "Only turn this on if you know what you're doing."
-- **Off (default):**
-  - **Budget:** 45 bytes, `0xD1750`–`0xD177C`, with 42 for notes.
-  - **Patch ROM:** writes the tune and sets the accompaniment byte at `0xD0C60` to `00`.
-  - **Ending byte:** the tune must not run past `0xD177C`. `0xD177D` is the start of SFX2 `$12`.
-- **On:**
-  - **Budget:** 21 bytes, the same as today.
-  - **Patch ROM:** writes the tune and its reverb (§2.5), and sets `0xD0C60` to `3E`. This is what Record does today.
-- **Pre-patch checks:** besides `A0 23` at `0xD0BF4`, require `0xD0C60` to be `3E` or `00`, plus header offset in both cases.
-- **Editor display:** the byte bar shows 45 or 21 cells to match the mode. A tune over 21 bytes cannot be used with accompaniment on.
-
-**Changes needed**
-- **Editor:** the toggle, the budget that follows it, and the extra writes in Patch ROM.
-- **Share links:** carry the mode, for example `&acc=0`, or infer "off" from any tune over 21 bytes.
-- **Server:**
-  - **Length limit:** raise the cap to 45 in `services/tune.py` and in the `tracks.byte_len` check.
-  - **Mode column:** add an `accompaniment` boolean to `tracks`, which is the first schema change that needs a migration.
-  - **Validation:** a tune over 21 bytes requires accompaniment off.
-- **Docs page:** describe both layouts and the `0xD0C60` byte.
+Tunes can use SFX2 `$3E`'s 24 bytes, for 45 in all. The length decides the layout, with no setting: up to 21 bytes keeps the reverb, and longer tunes give it up (§2.5). Checked against the US disassembly: `SFX2_Accomp` entry `$13` at `$1A8C60` is the only reference to `$3E`, and `HandleValidSFX2` in `spc.asm` stops at a `00` accompaniment byte, so nothing else plays.
 
 **Open questions**
-- **Other triggers:** no game code found plays SFX2 `$3E` directly. The search only covered literal loads, and the randomizer has not been checked.
-- **Emulator test:** play the flute with accompaniment off and a 45-byte tune, then play through other sounds to confirm nothing else breaks.
+- **Randomizer:** the randomizer's base patch has not been checked for changes to this block or to `0xD0C60`.
+- **Emulator test:** play a 45-byte tune with the flute, then play other sounds to confirm nothing else breaks.
 
 ### E2. Repack the sound-effect block (long term)
 

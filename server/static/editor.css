@@ -57,5 +57,18 @@
 .deck .tw:focus-within .tip{transition-delay:0s}
 .deck.notip .tip{opacity:0!important;visibility:hidden!important}
 @media (prefers-reduced-motion:reduce){.deck .tip{transition:none}}
+/* "No reverb" tag: shows once a tune is past 21 bytes, with a tooltip on hover and focus (Esc hides it) */
+.rvtag{position:relative;display:inline-block;margin-left:4px;vertical-align:1px;cursor:help;border-radius:999px}
+.rvtag[hidden]{display:none}
+.rvtag .pill{display:inline-block;font:600 12px/1.4 var(--sans);border-radius:999px;padding:1px 9px;background:var(--warn-bg);color:var(--warn-ink)}
+.rvtag:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.rvtag .tip{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);z-index:5;width:280px;pointer-events:none;
+  background:var(--tip-bg);color:var(--tip-ink);font:600 12px/1.4 var(--sans);padding:8px 11px;border-radius:7px;border:1px solid var(--tip-edge);
+  box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:0;visibility:hidden;transition:opacity .12s;text-align:left;white-space:normal}
+.rvtag .tip::before{content:"";position:absolute;bottom:100%;left:50%;transform:translateX(-50%);border:6px solid transparent;border-bottom-color:var(--tip-bg)}
+.rvtag:hover .tip,.rvtag:focus .tip{opacity:1;visibility:visible;transition-delay:.25s}
+.rvtag:focus .tip{transition-delay:0s}
+.rvtag.notip .tip{opacity:0!important;visibility:hidden!important}
+@media (prefers-reduced-motion:reduce){.rvtag .tip{transition:none}}
 /* the rest chip shows the rest symbol */
 .chip svg{display:block;margin:0 auto;fill:currentColor}

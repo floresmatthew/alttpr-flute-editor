@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from .models import PERMISSIONS, ROLES, Base, Permission, Role, role_permissions
+from .models import PERMISSIONS, ROLES, TRACK_BYTE_LEN_CHECK, Base, Permission, Role, role_permissions
 from .repositories import AuditRepo, RatingRepo, RoleRepo, TrackRepo, UserRepo
 
 
@@ -48,6 +48,19 @@ class UnitOfWork:
             raise DuplicateError(str(e.orig)) from e
 
 
+def _widen_byte_len_check(conn):
+    """A database made when tunes were capped at 21 bytes still has that check; swap in the
+    current one. Postgres only (SQLite cannot alter a check, and its databases are scratch ones)."""
+    if conn.dialect.name != "postgresql":
+        return
+    have = conn.execute(text(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        "WHERE conname = 'tracks_byte_len' AND conrelid = 'tracks'::regclass")).scalar()
+    if have is not None and "<= 21" in have:
+        conn.execute(text("ALTER TABLE tracks DROP CONSTRAINT tracks_byte_len"))
+        conn.execute(text("ALTER TABLE tracks ADD CONSTRAINT tracks_byte_len CHECK (%s)" % TRACK_BYTE_LEN_CHECK))
+
+
 class Database:
     def __init__(self, url):
         self.engine = create_engine(normalize_db_url(url), pool_pre_ping=True)
@@ -77,6 +90,7 @@ class Database:
                     if conn.dialect.name == "postgresql":
                         conn.execute(text("SELECT pg_advisory_xact_lock(7311)"))
                     Base.metadata.create_all(conn)
+                    _widen_byte_len_check(conn)
                     have_p = {r.name: r.id for r in conn.execute(select(Permission.name, Permission.id))}
                     added = set()
                     for name, desc in PERMISSIONS.items():

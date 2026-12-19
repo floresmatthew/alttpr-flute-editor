@@ -29,11 +29,16 @@ def test_original_tune_is_valid():
     "E0 0D 08 46 10 AB 00",                                         # volume followed by non-note
     "E0 0D 08 46 AB 08 00",                                         # length with no note
     "E0 0D 08 00 00",                                               # volume 00 with no note
-    "E0 0D 08 46 " + "AB " * 17 + "00",                             # 22 bytes
+    "E0 0D 08 46 " + "AB " * 41 + "00",                             # 46 bytes
 ])
 def test_bad_tunes_rejected(bad):
     with pytest.raises(TuneError):
         check_hex(bad)
+
+
+def test_tunes_up_to_45_bytes_are_accepted():
+    assert check_hex("E0 0D 08 46 " + "AB " * 40 + "00")[1] == 40   # 45 bytes
+    assert check_hex("E0 0D 08 46 " + "AB " * 17 + "00")[1] == 17   # 22 bytes
 
 
 def test_staff_range_ends_are_accepted():
@@ -66,8 +71,16 @@ def test_ips_writes_tune_and_reverb():
     t = parse_hex(ORIG)
     ips = build_ips(t)
     assert ips == (b"PATCH" + b"\x0d\x17\x50" + b"\x00\x15" + t
-                   + b"\x0d\x17\x65" + b"\x00\x18" + parse_hex(ORIG_REVERB) + b"EOF")
+                   + b"\x0d\x17\x65" + b"\x00\x18" + parse_hex(ORIG_REVERB)
+                   + b"\x0d\x0c\x60" + b"\x00\x01" + b"\x3e" + b"EOF")   # reverb on
     assert build_ips(t, header=True)[5:8] == b"\x0d\x19\x50"
+
+
+def test_ips_for_a_long_tune_switches_the_reverb_off():
+    t = parse_hex("E0 0D 08 46 " + "AB " * 18 + "00")   # 23 bytes
+    assert build_ips(t) == (b"PATCH" + b"\x0d\x17\x50" + b"\x00\x17" + t
+                            + b"\x0d\x0c\x60" + b"\x00\x01" + b"\x00" + b"EOF")
+    assert build_ips(t, header=True)[-9:-3] == b"\x0d\x0e\x60\x00\x01\x00"
 
 
 def test_formats_accepted():
@@ -563,3 +576,15 @@ def test_new_permissions_reach_existing_roles(tmp_path):
     eng.dispose()
     assert sorted(rows) == [("admin", "track.edit_any"), ("admin", "track.edit_own"),
                             ("member", "track.edit_own"), ("moderator", "track.edit_own")]
+
+
+def test_a_45_byte_tune_can_be_submitted_and_patched(world):
+    _, client = world
+    alice, admin = client("alice"), client("admin")
+    long_hex = "E0 0D 08 46 " + " ".join(["AB", "B0"] * 20) + " 00"   # 45 bytes
+    r = submit(alice, "Long", long_hex)
+    assert r.status_code == 201, r.get_json()
+    t = r.get_json()
+    admin.post("/api/tracks/%d/approve" % t["id"], headers=H)
+    ips = client().get("/tracks/%d.ips" % t["id"]).data
+    assert ips.endswith(b"\x0d\x0c\x60\x00\x01\x00EOF")   # reverb switched off

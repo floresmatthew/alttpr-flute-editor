@@ -1,11 +1,15 @@
 /* Shared tune code: byte format and playback. Used by every page that plays a tune.
    (IPS patches come from the server: /tracks/<id>.ips) */
 (function(){
-var BUDGET=21, BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK=12, TUNE_AT=0xD1750;
+var BUDGET=45, BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK=12, TUNE_AT=0xD1750;
 /* The game plays a reverb with the flute (SFX2 $3E): the same notes, quieter and 4 ticks later.
-   It is built from the tune, never composed. services/tune.py builds the same bytes for IPS files. */
+   It is built from the tune, never composed. services/tune.py builds the same bytes for IPS files.
+   A tune of up to 21 bytes keeps it. A longer tune runs on into the reverb's 24 bytes (45 in all,
+   0xD1750-0xD177C), and the flute's accompaniment byte at 0xD0C60 goes from $3E to $00 so the
+   game stops playing it. */
 var P_LO=0x91, P_HI=0xC0;   /* the pitches the staff supports: C3 to B6 */
-var REVERB_AT=0xD1765, REVERB_BUDGET=24, REVERB_DELAY=[0x04,0x00,0xA8], REVERB_DROP=30;
+var REVERB_AT=0xD1765, REVERB_BUDGET=24, REVERB_DELAY=[0x04,0x00,0xA8], REVERB_DROP=30, REVERB_MAX_TUNE=21;
+var ACCOMP_AT=0xD0C60, ACCOMP_REVERB=0x3E, ACCOMP_NONE=0x00;
 var NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function hex2(n){return (n<16?'0':'')+n.toString(16).toUpperCase()}
 function midiOf(p){return ANCHOR+(p-BASE)}
@@ -55,6 +59,8 @@ function reverb(bytes){
   }
   return out;
 }
+/* does a tune of this many bytes keep the reverb? */
+function hasReverb(len){return len<=REVERB_MAX_TUNE}
 function compact(hex){return String(hex||'').replace(/\s+/g,'')}
 
 /* ---- audio ---- */
@@ -106,7 +112,8 @@ function download(data,name){
   document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
 }
 
-window.FluteCore={BUDGET:BUDGET,MS_TICK:MS_TICK,TUNE_AT:TUNE_AT,REVERB_AT:REVERB_AT,REVERB_BUDGET:REVERB_BUDGET,
+window.FluteCore={BUDGET:BUDGET,MS_TICK:MS_TICK,TUNE_AT:TUNE_AT,REVERB_AT:REVERB_AT,REVERB_BUDGET:REVERB_BUDGET,REVERB_MAX_TUNE:REVERB_MAX_TUNE,
+  ACCOMP_AT:ACCOMP_AT,ACCOMP_REVERB:ACCOMP_REVERB,ACCOMP_NONE:ACCOMP_NONE,hasReverb:hasReverb,
   hex2:hex2,midiOf:midiOf,nameOf:nameOf,encode:encode,parseHex:parseHex,reverb:reverb,compact:compact,play:play,playHex:playHex,stop:stop,preview:preview,
   pause:pause,resume:resume,playing:playing,paused:paused,
   download:download};

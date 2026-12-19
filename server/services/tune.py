@@ -13,14 +13,22 @@ so the grammar below mirrors what the SPC700 code actually does.
 
 The game plays a second sound with the flute (SFX2 $3E, at 0xD1765): the same
 notes, quieter and 4 ticks later, as a reverb. reverb() builds it from a tune.
+
+A tune of up to 21 bytes keeps the reverb. A longer tune (up to 45) runs on into
+the reverb's 24 bytes, and the flute's accompaniment byte at 0xD0C60 (SNES
+$1A8C60, the SFX2_Accomp entry for SFX2 $13) is set from $3E to $00 so the game
+no longer plays it.
 """
 import re
 import unicodedata
 
-MAX_BYTES = 21
+MAX_BYTES = 45                # 0xD1750-0xD177C; 0xD177D starts the next sound (SFX2 $12)
+REVERB_MAX_TUNE = 21          # a tune this long or shorter keeps its reverb
 ROM_OFFSET = 0xD1750
 REVERB_OFFSET = 0xD1765
-REVERB_MAX_BYTES = 24        # 0xD1765-0xD177C; 0xD177D starts the next sound
+REVERB_MAX_BYTES = 24        # 0xD1765-0xD177C
+ACCOMP_OFFSET = 0xD0C60
+ACCOMP_REVERB, ACCOMP_NONE = 0x3E, 0x00
 REVERB_DELAY = bytes([0x04, 0x00, 0xA8])   # a silent 4-tick note before the copy
 REVERB_DROP = 30
 HEADER_SIZE = 0x200
@@ -132,12 +140,21 @@ def reverb(data):
     return bytes(out)
 
 
+def has_reverb(data):
+    return len(data) <= REVERB_MAX_TUNE
+
+
 def _ips_record(off, data):
     return off.to_bytes(3, "big") + len(data).to_bytes(2, "big") + bytes(data)
 
 
 def build_ips(data, header=False):
-    """IPS patch that writes the tune at the flute offset and its reverb after it."""
+    """IPS patch that writes the tune at the flute offset. A short tune also gets its reverb
+    after it, switched on; a longer tune switches the reverb off, since it uses that space."""
     h = HEADER_SIZE if header else 0
-    return (b"PATCH" + _ips_record(ROM_OFFSET + h, data)
-            + _ips_record(REVERB_OFFSET + h, reverb(data)) + b"EOF")
+    out = b"PATCH" + _ips_record(ROM_OFFSET + h, data)
+    if has_reverb(data):
+        out += _ips_record(REVERB_OFFSET + h, reverb(data)) + _ips_record(ACCOMP_OFFSET + h, [ACCOMP_REVERB])
+    else:
+        out += _ips_record(ACCOMP_OFFSET + h, [ACCOMP_NONE])
+    return out + b"EOF"

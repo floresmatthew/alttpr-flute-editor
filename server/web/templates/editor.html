@@ -78,7 +78,7 @@
         <span class="tw"><button id="patch" type="button" class="key rec" aria-label="Record: write this tune into your own ROM file"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/></svg></button><span class="tip" aria-hidden="true">Record: write this tune into your own ROM</span></span>
         <span class="tw"><button id="eject" type="button" class="key eject" aria-label="Eject: clear the staff"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 4l7 8H4z"/><rect x="4" y="14.5" width="14" height="3" rx=".5"/></svg></button><span class="tip" aria-hidden="true">Eject: clear the staff</span></span>
       </div>
-      <span class="small muted grow" id="total"></span>
+      <span class="small muted grow"><span id="total"></span> <span class="rvtag" tabindex="0" aria-describedby="rvTip1" hidden><span class="pill">No reverb</span><span class="tip" id="rvTip1" role="tooltip">Up to 21 bytes, the flute&rsquo;s reverb plays as an accompaniment. Longer tunes use that effect&rsquo;s space, eliminating the reverb.</span></span></span>
       <a id="ips" class="btn" href="#" title="Download an .ips patch of this tune (unheadered US ROM)" hidden>IPS patch</a>
       <input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden>
     </div>
@@ -117,7 +117,7 @@
   <section class="card" aria-labelledby="detH">
     <div class="row">
       <h2 id="detH">Details</h2>
-      <span class="small muted grow"><strong id="used">0</strong> of 21 bytes used · <span id="free"></span></span>
+      <span class="small muted grow"><strong id="used">0</strong> of 45 bytes used · <span id="free"></span> <span class="rvtag" tabindex="0" aria-describedby="rvTip2" hidden><span class="pill">No reverb</span><span class="tip" id="rvTip2" role="tooltip">Up to 21 bytes, the flute&rsquo;s reverb plays as an accompaniment. Longer tunes use that effect&rsquo;s space, eliminating the reverb.</span></span></span>
       <button id="detailsBtn" type="button" class="btn" aria-expanded="false" aria-controls="details" style="font-weight:600">Show</button>
     </div>
     <div id="details" class="details" hidden>
