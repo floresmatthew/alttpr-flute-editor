@@ -220,6 +220,22 @@ class TrackService:
             uow.commit()
             return title
 
+    @staticmethod
+    def rom_patch(hex_text):
+        """What Record writes into a ROM for any valid tune, and what it checks first. Offsets
+        are for a ROM without a copier header; the browser adds 0x200 when there is one."""
+        try:
+            hex_text, _ = tune.check_hex(hex_text)
+        except tune.TuneError as e:
+            raise ServiceError(str(e))
+        data = tune.parse_hex(hex_text)
+        return {
+            "checks": [{"at": off, "want": [tune.format_hex(w) for w in allowed], "what": what}
+                       for off, allowed, what in tune.ROM_CHECKS],
+            "writes": [{"at": off, "bytes": tune.format_hex(b)} for off, b in tune.rom_writes(data)],
+            "reverb": tune.has_reverb(data),
+        }
+
     def ips(self, track_id, header=False):
         """(file name, IPS bytes) for an approved tune."""
         with self._db.unit() as uow:

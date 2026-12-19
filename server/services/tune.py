@@ -144,17 +144,38 @@ def has_reverb(data):
     return len(data) <= REVERB_MAX_TUNE
 
 
+# What a US ROM must hold before a tune is written into it: (offset, allowed bytes, what it is).
+ROM_CHECKS = (
+    (0xD0BF4, (b"\xA0\x23",), "the pointer to the flute sound"),
+    (0xD0C4A, (b"\xB5\x23",), "the pointer to the flute reverb"),
+    (ACCOMP_OFFSET, (bytes([ACCOMP_REVERB]), bytes([ACCOMP_NONE])), "the flute's accompaniment byte"),
+)
+
+
+def rom_writes(data):
+    """[(offset, bytes)] that put a valid tune into a US ROM (no copier header). A short tune also
+    gets its reverb after it, switched on; a longer tune uses that space, so the reverb goes off.
+    Record in the browser and IPS files both come from this."""
+    data = bytes(data)
+    writes = [(ROM_OFFSET, data)]
+    if has_reverb(data):
+        writes += [(REVERB_OFFSET, reverb(data)), (ACCOMP_OFFSET, bytes([ACCOMP_REVERB]))]
+    else:
+        writes.append((ACCOMP_OFFSET, bytes([ACCOMP_NONE])))
+    return writes
+
+
+def editor_rules():
+    """The limits the browser needs, so they are written down only here."""
+    return {"max_bytes": MAX_BYTES, "reverb_max_tune": REVERB_MAX_TUNE,
+            "pitch_lo": PITCH_LO, "pitch_hi": PITCH_HI, "note_lo": NOTE_LO, "note_hi": NOTE_HI}
+
+
 def _ips_record(off, data):
     return off.to_bytes(3, "big") + len(data).to_bytes(2, "big") + bytes(data)
 
 
 def build_ips(data, header=False):
-    """IPS patch that writes the tune at the flute offset. A short tune also gets its reverb
-    after it, switched on; a longer tune switches the reverb off, since it uses that space."""
+    """IPS patch with the same writes as Record (see rom_writes)."""
     h = HEADER_SIZE if header else 0
-    out = b"PATCH" + _ips_record(ROM_OFFSET + h, data)
-    if has_reverb(data):
-        out += _ips_record(REVERB_OFFSET + h, reverb(data)) + _ips_record(ACCOMP_OFFSET + h, [ACCOMP_REVERB])
-    else:
-        out += _ips_record(ACCOMP_OFFSET + h, [ACCOMP_NONE])
-    return out + b"EOF"
+    return b"PATCH" + b"".join(_ips_record(off + h, b) for off, b in rom_writes(data)) + b"EOF"

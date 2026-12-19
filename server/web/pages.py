@@ -1,5 +1,6 @@
 """Pages, rendered from Jinja templates. Forms post back here; each handler calls a service
 and redirects, so the pages work without JavaScript (except the staff editor itself)."""
+import hashlib
 import math
 import os
 
@@ -56,9 +57,34 @@ def attempt(fn, ok_message):
         return None
 
 
+_hashes = {}   # file name -> (mtime, short content hash)
+
+
+def asset(name):
+    """The URL for a static file, with a hash of its contents, so a deploy that changes the file
+    changes its URL and browsers fetch the new one."""
+    path = os.path.join(STATIC_DIR, name)
+    mtime = os.path.getmtime(path)
+    seen = _hashes.get(name)
+    if not seen or seen[0] != mtime:
+        with open(path, "rb") as f:
+            seen = _hashes[name] = (mtime, hashlib.sha256(f.read()).hexdigest()[:10])
+    return "/static/%s?v=%s" % (name, seen[1])
+
+
+bp.add_app_template_global(asset, "asset")
+
+
 @bp.get("/static/<path:name>")
 def static_files(name):
-    return send_from_directory(STATIC_DIR, name)
+    """A hashed URL never changes its contents, so browsers may keep it for a year. Without the
+    hash, they must check back each time."""
+    resp = send_from_directory(STATIC_DIR, name)
+    if request.args.get("v"):
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @bp.get("/healthz")
@@ -75,7 +101,9 @@ def index_alias():
 
 @bp.get("/")
 def editor():
-    return render_template("editor.html", page="editor", lists=services().tracks.highlights(actor()))
+    a = actor()
+    return render_template("editor.html", page="editor", lists=services().tracks.highlights(a),
+                           is_admin=bool(a and "admin" in a.roles))
 
 
 @bp.post("/submit")

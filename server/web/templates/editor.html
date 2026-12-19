@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}Flute SFX editor{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="/static/editor.css">
+<link rel="stylesheet" href="{{ asset('editor.css') }}">
 {% endblock %}
 {% block content %}
 <div class="page">
@@ -16,9 +15,9 @@
         {{ ui.play_button(t) }}
         <div class="info">
           <a class="tune-title" href="/?t={{ t.compact }}" data-load-hex="{{ t.hex }}" data-title="{{ t.title }}" data-author="{{ t.author }}">{{ t.title }}</a>
-          <span class="meta">by {{ t.author }}{% if key == 'new' %} · {{ t.created }}{% endif %}</span>
+          <span class="meta">by {{ t.author }}{% if key == 'new' %} · <span class="nowrap">{{ t.created }}</span>{% endif %}</span>
         </div>
-        {% if key == 'top' %}<span class="score small">{% if t.ratings %}★ {{ '%.1f'|format(t.rating) }}{% else %}–{% endif %}</span>{% endif %}
+        {% if key == 'top' %}<span class="score small nowrap">{% if t.ratings %}★ {{ '%.1f'|format(t.rating) }}{% else %}–{% endif %}</span>{% endif %}
       </div>
       {% else %}
       <p class="hint">No tunes in the library yet.</p>
@@ -33,7 +32,7 @@
   {# Only one of these shows: the share box for a new tune, the bar for one already submitted.
      editor-page.js picks which as the staff changes. #}
   <form class="card accent" id="shareBox" method="post" action="/submit" aria-labelledby="shareH"
-        data-can-submit="{{ '1' if actor and actor.can('track.submit') else '0' }}">
+        data-can-submit="{{ '1' if actor and actor.can('track.submit') else '0' }}" data-me="{{ actor.id if actor else '' }}">
     {{ ui.csrf() }}
     <input type="hidden" name="hex" id="submitHex">
     <h2 id="shareH">Create a tune</h2>
@@ -70,7 +69,7 @@
 
   <section class="card" aria-labelledby="edH">
     <div class="row">
-      <h1 id="edH" class="vh">Flute SFX editor</h1>
+      <h1 id="edH" class="vh">Editor</h1>
       {# One joined transport bar. Each key's tooltip shows on hover and keyboard focus;
          the aria-label says the same for screen readers, so the tooltip is aria-hidden. #}
       <div class="deck" id="deck" role="group" aria-label="Transport">
@@ -78,10 +77,20 @@
         <span class="tw"><button id="patch" type="button" class="key rec" aria-label="Record: write this tune into your own ROM file"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/></svg></button><span class="tip" aria-hidden="true">Record: write this tune into your own ROM</span></span>
         <span class="tw"><button id="eject" type="button" class="key eject" aria-label="Eject: clear the staff"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 4l7 8H4z"/><rect x="4" y="14.5" width="14" height="3" rx=".5"/></svg></button><span class="tip" aria-hidden="true">Eject: clear the staff</span></span>
       </div>
-      <span class="small muted grow"><span id="total"></span> <span class="rvtag" tabindex="0" aria-describedby="rvTip1" hidden><span class="pill">No reverb</span><span class="tip" id="rvTip1" role="tooltip">Up to 21 bytes, the flute&rsquo;s reverb plays as an accompaniment. Longer tunes use that effect&rsquo;s space, eliminating the reverb.</span></span></span>
+      <span class="small muted grow"><span id="total"></span><span id="totalBytes"></span> <span class="rvtag" tabindex="0" aria-describedby="rvTip1" hidden><span class="pill">No reverb</span><span class="tip" id="rvTip1" role="tooltip">Up to {{ tune_rules.reverb_max_tune }} bytes, the flute&rsquo;s reverb plays as an accompaniment. Longer tunes use that effect&rsquo;s space, eliminating the reverb.</span></span></span>
+      {% if is_admin %}<button type="button" class="linkbtn small" id="speedBtn" aria-expanded="false" aria-controls="speedBox">Speed</button>{% endif %}
       <a id="ips" class="btn" href="#" title="Download an .ips patch of this tune (unheadered US ROM)" hidden>IPS patch</a>
       <input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden>
     </div>
+    {% if is_admin %}
+    <div class="row speedbox" id="speedBox" hidden>
+      <label for="speed" class="lbl">Playback speed</label>
+      <input type="range" id="speed" min="4" max="24" step="0.25" value="12">
+      <output id="speedOut" for="speed" class="small muted"></output>
+      <button type="button" class="btn" id="speedReset">Reset to 12</button>
+      <span class="small muted">Admins only. Kept in this browser; slide left for faster.</span>
+    </div>
+    {% endif %}
     <noscript><p class="notice">The staff editor needs JavaScript. The library, review and user pages work without it.</p></noscript>
     <div class="stage"><svg id="staff" tabindex="0" role="img" aria-label="Treble staff. Click to add a note. Arrow keys move and change the selected note."></svg></div>
     <p class="hint">Click the staff to add a note and drag a note to change its pitch. Keys: left and right pick a note, up and down move it a semitone (Shift for an octave), Delete removes it, Enter plays it, Space plays or pauses the tune. Playback speed is approximate.</p>
@@ -103,6 +112,7 @@
       <div class="row">
         <label class="rowlbl" for="dur" style="color:var(--len)">Length</label>
         <input class="input num" id="dur" type="number" min="1" max="127" value="8">
+        <span class="small muted durname" id="durName" aria-live="polite"></span>
         <div id="chips" class="row" role="group" aria-label="Common lengths"></div>
       </div>
       <div class="row">
@@ -117,7 +127,7 @@
   <section class="card" aria-labelledby="detH">
     <div class="row">
       <h2 id="detH">Details</h2>
-      <span class="small muted grow"><strong id="used">0</strong> of 45 bytes used · <span id="free"></span> <span class="rvtag" tabindex="0" aria-describedby="rvTip2" hidden><span class="pill">No reverb</span><span class="tip" id="rvTip2" role="tooltip">Up to 21 bytes, the flute&rsquo;s reverb plays as an accompaniment. Longer tunes use that effect&rsquo;s space, eliminating the reverb.</span></span></span>
+      <span class="grow"></span>
       <button id="detailsBtn" type="button" class="btn" aria-expanded="false" aria-controls="details" style="font-weight:600">Show</button>
     </div>
     <div id="details" class="details" hidden>
@@ -147,6 +157,6 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="/static/editor.js"></script>
-<script src="/static/editor-page.js"></script>
+<script src="{{ asset('editor.js') }}"></script>
+<script src="{{ asset('editor-page.js') }}"></script>
 {% endblock %}

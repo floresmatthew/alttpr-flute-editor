@@ -58,7 +58,7 @@ a{color:var(--accent-ink)}
 .page{max-width:1280px;margin:0 auto;padding:24px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 .page.narrow{max-width:1080px}
 .page>main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:20px}
-.page>aside{flex:1 1 280px;max-width:320px;display:flex;flex-direction:column;gap:20px}
+.page>aside{flex:1 1 300px;max-width:360px;display:flex;flex-direction:column;gap:20px}
 .page>aside.wide{max-width:340px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:12px}
 .card.accent{border:2px solid var(--accent)}
@@ -70,6 +70,10 @@ a{color:var(--accent-ink)}
 .prose h3{margin:8px 0 -6px;font-size:16px}
 .prose p,.prose ul{margin:0}
 .prose li{margin:4px 0}
+/* a column of cards on a prose page (Roadmap, Release notes) */
+.cardlist{display:flex;flex-direction:column;gap:12px}
+.cardlist .card{gap:6px}
+.cardlist .card h2{margin:0;font-size:17px}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
 .row.end{align-items:flex-end}
 .grow{flex:1 1 auto}
@@ -129,6 +133,7 @@ a{color:var(--accent-ink)}
 .tune{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line2)}
 .tune .info{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
 .tune .meta{font-size:12px;color:var(--muted)}
+.nowrap{white-space:nowrap}
 code.hex{font:13px var(--mono);color:var(--muted);background:var(--bg);border-radius:6px;padding:6px 8px;overflow-wrap:anywhere}
 
 @media (max-width:640px){

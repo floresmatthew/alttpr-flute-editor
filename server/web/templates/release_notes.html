@@ -2,7 +2,8 @@
 {% block title %}Release notes{% endblock %}
 {% block head %}
 <style>
-.prose h2 time{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+.cardlist .card h2 time{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+.cardlist .card h3{margin:6px 0 -2px;font-size:15px}
 </style>
 {% endblock %}
 {% block content %}
@@ -11,95 +12,142 @@
   <h1 class="page-title">Release notes</h1>
   <p>What changed in LttP Flute Library, newest first.</p>
 
-  {# Add a new release at the top: an <h2> with its date, then what changed. #}
+  {# Add a new release at the top of the cardlist, as its own <section class="card">: an <h2> with a
+     short name and its date, then what changed under
+     these headings, in this order, using only the ones that apply:
+       Composing         the staff, note lengths, volumes, the hex box, editing a tune
+       Sound and ROM     playback, the reverb, Record, IPS patches, byte limits
+       Library           browsing, rating, submitting
+       Moderators        the review queue and the Users page
+       Help              About, Documentation, Roadmap, these notes
+       Everywhere        the menu, light and dark mode, sign-in, page titles
+     Leave out changes nobody would notice. #}
 
-  <h2>Editing and longer tunes <time datetime="2026-12-18">December 18, 2026</time></h2>
-  <ul>
-    <li>Edit your own tunes. Load one of yours and press Edit to change its notes or title. It keeps its ratings and its place in the library.</li>
-    <li>Tunes can be up to 45 bytes. Past 21 bytes, a tune plays without the reverb.</li>
-  </ul>
-
-  <h2>A tape deck for the editor <time datetime="2026-12-17">December 17, 2026</time></h2>
-  <h3>Editor</h3>
-  <ul>
-    <li>Play/pause, Record and Eject sit together in one tape-deck style bar. Play stays pressed in while a tune plays and pops back up when you pause or it ends.</li>
-    <li>Point at a key, or move to it with Tab, to see what it does. Esc hides the hint.</li>
-    <li>One play/pause key replaces Play and Stop. Space plays and pauses too.</li>
-    <li>Record writes the tune into your own ROM. It replaces Patch ROM and works the same way.</li>
-    <li>Eject clears the staff. It asks first if there are notes on it.</li>
-    <li>The Rest volume button shows a rest symbol, and rests show as rests on the staff.</li>
-    <li>Cleaned up text.</li>
-  </ul>
-  <h3>Sound</h3>
-  <ul>
-    <li>Your tune now gets its own reverb. The game plays a softer copy of the flute 4 ticks late, and until now that copy was always the original melody. Record and IPS patches now write a copy built from your tune, 30 quieter (never below half), right after it in the ROM. Documentation explains how it is built.</li>
-    <li>Pitches are limited to the staff's range, <code>$91</code> (C3) to <code>$C0</code> (B6), when loading hex and submitting.</li>
-    <li>A rest is now volume 0, which is silent. Volume 1 is just a very quiet note.</li>
-    <li>Hex with a 00 volume, like <code>04 00</code>, now loads and passes the checks.</li>
-  </ul>
-  <h3>Everywhere</h3>
-  <ul>
-    <li>The site is now called LttP Flute Library.</li>
-    <li>The light/dark button sits at the far right of the menu.</li>
-    <li>The menu shows just your name, without your role.</li>
-    <li>You stay signed in until you sign out, as long as you visit at least once every 30 days, and other sites on the same address no longer sign you out.</li>
-  </ul>
-
-  <h2>Library ratings and playback <time datetime="2026-12-16">December 16, 2026</time></h2>
-  <h3>Library</h3>
-  <ul>
-    <li>Each tune has a play/pause button next to its title. Click it again to pause, and once more to carry on.</li>
-    <li>Click a tune's title to open it in the editor.</li>
-    <li>Rate a tune by clicking one to five stars right in the list. Your own rating shows in its own color.</li>
-    <li>The stars show the average rating to the nearest quarter star until you rate a tune yourself.</li>
-    <li>Rating saves without reloading the page. You can't rate your own tunes; their stars say "your tune".</li>
-    <li>The "By" column is now "Author".</li>
-  </ul>
-  <h3>Editor</h3>
-  <ul>
-    <li>When the staff holds a library tune, its stars show at the top, and you can rate it right there.</li>
-  </ul>
-  <h3>Help</h3>
-  <ul>
-    <li>This release notes page, under Help.</li>
-  </ul>
-  <h3>Behind the scenes</h3>
-  <ul>
-    <li>The site was rebuilt in Python. The Library, Review and Users pages now work without JavaScript.</li>
-    <li>IPS patches are now built by the server.</li>
-  </ul>
-
-  <h2>The library opens <time datetime="2026-12-15">December 15, 2026</time></h2>
-  <h3>Library</h3>
-  <ul>
-    <li><strong>Sign in with Discord</strong> to submit tunes and rate other people's tunes from one to five stars.</li>
-    <li>Moderators approve or reject each tune before it shows in the library.</li>
-    <li>Search the library, sort it by newest or rating, and see your own tunes under "My tunes".</li>
-    <li>Download any library tune as an IPS patch.</li>
-    <li>The editor page lists the five newest tunes and the five top rated tunes.</li>
-    <li>Choose light or dark mode from the menu. Your choice is remembered.</li>
-  </ul>
-  <h3>Editor</h3>
-  <ul>
-    <li>Quick volume buttons: 1 (rest), 40, 70 and 100. Volume 1 is labeled Rest, with a note on its byte cost.</li>
-    <li>A 24-tick length button, and the tick length slider is gone.</li>
-    <li>Copy link puts the tune in the page address so you can share it.</li>
-    <li>A Clear button for the hex field.</li>
-    <li>Fixed the playback speed hint.</li>
-  </ul>
-  <h3>Documentation</h3>
-  <ul>
-    <li>Notes on the slide, tie, rest, instrument change and loop commands. These are not tested in the game yet.</li>
-  </ul>
-
-  <h2>First release <time datetime="2026-12-14">December 14, 2026</time></h2>
-  <ul>
-    <li>The flute tune editor: write a tune on the staff, play it, and patch your own ROM in the browser.</li>
-    <li>The hex format documentation.</li>
-    <li>Byte <code>$AB</code> is confirmed as D5.</li>
-    <li>Touch screens: the staff scrolls sideways, and a note drags only once it is selected.</li>
-    <li>On phones, the byte view and the patch bar fold away.</li>
-  </ul>
+  <div class="cardlist">
+    <section class="card">
+      <h2>Note values <time datetime="2026-12-19">December 19, 2026</time></h2>
+      <h3>Composing</h3>
+      <ul>
+        <li>Length buttons are note values, 32nd to whole, with a Dotted switch.</li>
+        <li>The staff draws each note and rest by its length.</li>
+        <li>The byte count shows next to the play controls.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2>Editing and longer tunes <time datetime="2026-12-18">December 18, 2026</time></h2>
+      <h3>Composing</h3>
+      <ul>
+        <li>Edit your own tunes. Load one of yours and press Edit to change its notes or title. It keeps its ratings and its place in the library.</li>
+      </ul>
+      <h3>Sound and ROM</h3>
+      <ul>
+        <li>Tunes can be up to 45 bytes. Past 21 bytes, a tune plays without the reverb.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2>A tape deck for the editor <time datetime="2026-12-17">December 17, 2026</time></h2>
+      <h3>Composing</h3>
+      <ul>
+        <li>Play/pause, Record and Eject sit together in one tape-deck style bar. Play stays pressed in while a tune plays and pops back up when you pause or it ends.</li>
+        <li>Point at a key, or move to it with Tab, to see what it does. Esc hides the hint.</li>
+        <li>One play/pause key replaces Play and Stop. Space plays and pauses too.</li>
+        <li>Eject clears the staff. It asks first if there are notes on it.</li>
+        <li>A rest is now volume 0, which is silent. Volume 1 is just a very quiet note.</li>
+        <li>The Rest volume button shows a rest symbol, and rests show as rests on the staff.</li>
+        <li>Pitches are limited to the staff's range, <code>$91</code> (C3) to <code>$C0</code> (B6), when loading hex and submitting.</li>
+        <li>Hex with a 00 volume, like <code>04 00</code>, now loads and passes the checks.</li>
+        <li>Cleaned up text.</li>
+      </ul>
+      <h3>Sound and ROM</h3>
+      <ul>
+        <li>Record writes the tune into your own ROM. It replaces Patch ROM and works the same way.</li>
+        <li>Your tune now gets its own reverb. The game plays a softer copy of the flute 4 ticks late, and until now that copy was always the original melody. Record and IPS patches now write a copy built from your tune, 30 quieter (never below half), right after it in the ROM. Documentation explains how it is built.</li>
+      </ul>
+      <h3>Everywhere</h3>
+      <ul>
+        <li>The site is now called LttP Flute Library.</li>
+        <li>The light/dark button sits at the far right of the menu.</li>
+        <li>The menu shows just your name, without your role.</li>
+        <li>You stay signed in until you sign out, as long as you visit at least once every 30 days, and other sites on the same address no longer sign you out.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2>Library ratings and playback <time datetime="2026-12-16">December 16, 2026</time></h2>
+      <h3>Sound and ROM</h3>
+      <ul>
+        <li>IPS patches are now built by the server.</li>
+      </ul>
+      <h3>Library</h3>
+      <ul>
+        <li>Each tune has a play/pause button next to its title. Click it again to pause, and once more to carry on.</li>
+        <li>Click a tune's title to open it in the editor.</li>
+        <li>Rate a tune by clicking one to five stars right in the list. Your own rating shows in its own color.</li>
+        <li>The stars show the average rating to the nearest quarter star until you rate a tune yourself.</li>
+        <li>Rating saves without reloading the page. You can't rate your own tunes; their stars say "your tune".</li>
+        <li>When the staff holds a library tune, its stars show at the top, and you can rate it right there.</li>
+        <li>The "By" column is now "Author".</li>
+      </ul>
+      <h3>Help</h3>
+      <ul>
+        <li>This release notes page, under Help.</li>
+      </ul>
+      <h3>Everywhere</h3>
+      <ul>
+        <li>The site was rebuilt in Python. The Library, Review and Users pages now work without JavaScript.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2>The library opens <time datetime="2026-12-15">December 15, 2026</time></h2>
+      <h3>Composing</h3>
+      <ul>
+        <li>Quick volume buttons: 1 (rest), 40, 70 and 100. Volume 1 is labeled Rest, with a note on its byte cost.</li>
+        <li>A 24-tick length button, and the tick length slider is gone.</li>
+        <li>A Clear button for the hex field.</li>
+        <li>Fixed the playback speed hint.</li>
+      </ul>
+      <h3>Sound and ROM</h3>
+      <ul>
+        <li>Download any library tune as an IPS patch.</li>
+      </ul>
+      <h3>Library</h3>
+      <ul>
+        <li><strong>Sign in with Discord</strong> to submit tunes and rate other people's tunes from one to five stars.</li>
+        <li>Search the library, sort it by newest or rating, and see your own tunes under "My tunes".</li>
+        <li>The editor page lists the five newest tunes and the five top rated tunes.</li>
+        <li>Copy link puts the tune in the page address so you can share it.</li>
+      </ul>
+      <h3>Moderators</h3>
+      <ul>
+        <li>Moderators approve or reject each tune before it shows in the library.</li>
+      </ul>
+      <h3>Help</h3>
+      <ul>
+        <li>Notes on the slide, tie, rest, instrument change and loop commands. These are not tested in the game yet.</li>
+      </ul>
+      <h3>Everywhere</h3>
+      <ul>
+        <li>Choose light or dark mode from the menu. Your choice is remembered.</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h2>First release <time datetime="2026-12-14">December 14, 2026</time></h2>
+      <h3>Composing</h3>
+      <ul>
+        <li>The flute tune editor: write a tune on the staff and play it.</li>
+        <li>Byte <code>$AB</code> is confirmed as D5.</li>
+        <li>Touch screens: the staff scrolls sideways, and a note drags only once it is selected.</li>
+        <li>On phones, the byte view and the patch bar fold away.</li>
+      </ul>
+      <h3>Sound and ROM</h3>
+      <ul>
+        <li>Patch your own ROM in the browser.</li>
+      </ul>
+      <h3>Help</h3>
+      <ul>
+        <li>The hex format documentation.</li>
+      </ul>
+    </section>
+  </div>
 </main>
 </div>
 {% endblock %}

@@ -94,7 +94,7 @@ The flute's accompaniment byte (`0xD0C60`, `3E`) makes the game play SFX2 `$3E` 
 - **Size:** always the tune's size plus 3, so a tune of at most 21 bytes gives a reverb of at most 24 (`0xD1765`–`0xD177C`). `0xD177D` starts the next sound.
 - **Longer tunes (22–45 bytes):** the tune runs on into `$3E`'s space, so there is no reverb. Record and IPS patches write `00` at `0xD0C60`, and the game plays only the tune. A short tune writes its reverb and sets `0xD0C60` back to `3E`.
 - **Editor display:** a "No reverb" tag, with a tooltip, shows next to the note count and the byte readout while a tune is 22–45 bytes.
-- **Built in two places:** `reverb()` in `static/core.js` (Record) and in `services/tune.py` (IPS files). The editor does not display it; the docs page explains it. A test checks that the original tune gives the original reverb exactly.
+- **Built in one place:** `reverb()` and `rom_writes()` in `services/tune.py`. Record gets the writes from `/api/rom-patch`; IPS files are built from the same list. The editor does not display it; the docs page explains it. A test checks that the original tune gives the original reverb exactly.
 - **Playback:** the editor and library play the tune only, without the reverb (for now).
 
 ---
@@ -109,7 +109,9 @@ The flute's accompaniment byte (`0xD0C60`, `3E`) makes the game play SFX2 `$3E` 
     - **Tap:** selects a note, or adds one on empty staff.
     - **Vertical drag:** changes pitch, but only on a note that is already selected.
 - **Selected-note controls:** flat and sharp (±1 semitone), octave down and up, Delete, Length input, Volume input.
-- **Length buttons:** 4, 8, 16, 24, 32, 48, 96.
+- **Length buttons:** note values with icons: 32nd (4), 16th (8), 8th (16), quarter (32), half (64), whole (127), plus a Dotted switch (×1.5; off for whole). 8 ticks = a 16th, from the original tune (five 16ths and a dotted half in 17/16). A readout names the current length, and lengths that are not a plain, dotted or double-dotted value show as tied values (40 = quarter + 16th). `noteValue()` in `core.js` does the naming.
+- **Staff symbols:** each note and rest is drawn by its value: open heads for half and whole, no stem on a whole, flags for 8th and shorter, dots for dotted values; rests from whole (hangs from the fourth line) to 32nd. A tied length is drawn as the longest value that fits.
+- **Playback speed (admins only):** a Speed link by the transport opens a slider, 4–24 ms per tick (default 12), kept in that browser's local storage.
 - **Volume buttons:**
   - **Values:** Rest (volume 0), 40, 70, 100. Volume 1 is just quiet, not a rest.
   - **Range:** 0–127 (`$7F`); 70 (`$46`) is the original's main volume.
@@ -138,7 +140,7 @@ The file never leaves the browser.
 1. The user picks a `.sfc`, `.smc`, `.rom` or `.bin` file.
 2. **Size:** the size must be a multiple of 1 KB, optionally plus 512 bytes. Unheadered size 1–16 MB.
 3. **Header:** a size ending in 512 bytes is treated as a copier header and adds `0x200` to every offset.
-4. **Pointer checks:** `0xD0BF4` must be `A0 23`, `0xD0C4A` must be `B5 23`, and `0xD0C60` must be `3E` or `00` (all plus header), otherwise nothing is patched.
+4. **Pointer checks:** `0xD0BF4` must be `A0 23`, `0xD0C4A` must be `B5 23`, and `0xD0C60` must be `3E` or `00` (all plus header), otherwise nothing is patched. The checks and the writes come from the server (`/api/rom-patch`, `ROM_CHECKS` and `rom_writes()` in `services/tune.py`); the ROM itself never leaves the browser.
 5. **Write:** the tune's bytes are written at `0xD1750` (plus header). A tune of up to 21 bytes also gets its reverb at `0xD1765` and `3E` at `0xD0C60`. A longer tune gets `00` at `0xD0C60`.
 6. **Checksum:** recalculated at `$FFDC`, but only when the ROM is a power-of-two size and the old checksum was valid.
 7. **Download:** the result downloads as `<original name>-flute.<ext>`, and the original file is untouched.
@@ -287,7 +289,8 @@ alttpr-flute-editor/
     ├── static/     site.css, editor.css, editor.js, core.js, editor-page.js, site.js, theme.js
     ├── Dockerfile, .dockerignore, .env.example, README.md
     ├── deploy/Dockerrun.aws.json, deploy/deploy.ps1
-    └── tests/      test_app.py, test_layers.py
+    ├── tools/      dev_server.py (local only, never deployed)
+    └── tests/      test_app.py, test_layers.py, test_browser.py
 ```
 
 Each layer calls only the one below it: `web` never touches `data`. `tests/test_layers.py` enforces this.
@@ -298,7 +301,8 @@ Each layer calls only the one below it: `web` never touches `data`. `tests/test_
 
 | Check | Result |
 |---|---|
-| `pytest` (30 tests) on SQLite and on Postgres 16 | Pass |
+| `pytest` (66 server tests) on SQLite | Pass |
+| Browser tests (`test_browser.py`, 10 tests in Edge through Playwright: editor, No reverb tag, Record short/long/headered/refused, editing, Edit as admin) | Pass |
 | Browser end-to-end on Postgres, Discord mocked (sign-in, submit, approve, rate, ban, Patch ROM, share links, docs links, mobile) | Pass |
 | Container contents and start command, run as non-root against a fresh Postgres | Pass |
 | Patch ROM on a real randomizer ROM | Pass (tested by the owner) |

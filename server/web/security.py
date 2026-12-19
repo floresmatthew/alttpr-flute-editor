@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from flask import current_app, g, jsonify, render_template, request, session
 
 from services import ServiceError
+from services.tune import editor_rules
 
 STATUS = {"invalid": 400, "unauthenticated": 401, "forbidden": 403, "not_found": 404,
           "conflict": 409, "rate_limited": 429}
@@ -106,6 +107,7 @@ def init(app):
             "csrf_token": csrf_token,
             "pending_reviews": services().tracks.pending_count(a) if a else None,
             "login_failed": request.args.get("login") == "failed",
+            "tune_rules": editor_rules(),
         }
 
     app.jinja_env.filters["ago"] = ago

@@ -53,6 +53,13 @@ def update(track_id):
     return jsonify(services().tracks.update(actor(), track_id, b.get("title"), b.get("hex")))
 
 
+@bp.get("/rom-patch")
+def rom_patch():
+    """For Record: the bytes to write into a ROM for this tune (any valid tune, in the library
+    or not). The ROM itself never leaves the browser."""
+    return jsonify(services().tracks.rom_patch(request.args.get("hex")))
+
+
 @bp.post("/tracks/<int:track_id>/approve")
 def approve(track_id):
     return jsonify(services().tracks.review(actor(), track_id, "approve"))

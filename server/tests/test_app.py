@@ -588,3 +588,68 @@ def test_a_45_byte_tune_can_be_submitted_and_patched(world):
     admin.post("/api/tracks/%d/approve" % t["id"], headers=H)
     ips = client().get("/tracks/%d.ips" % t["id"]).data
     assert ips.endswith(b"\x0d\x0c\x60\x00\x01\x00EOF")   # reverb switched off
+
+
+# ---- one source for the tune rules -------------------------------------
+def test_record_gets_its_writes_from_the_server(world):
+    _, client = world
+    c = client()   # anyone, signed in or not: Record works for any tune
+    short = c.get("/api/rom-patch?hex=" + ORIG.replace(" ", "")).get_json()
+    assert short["reverb"] is True
+    assert [(w["at"], w["bytes"]) for w in short["writes"]] == [
+        (0xD1750, ORIG), (0xD1765, ORIG_REVERB), (0xD0C60, "3E")]
+    assert [(k["at"], k["want"]) for k in short["checks"]] == [
+        (0xD0BF4, ["A0 23"]), (0xD0C4A, ["B5 23"]), (0xD0C60, ["3E", "00"])]
+    long_hex = "E0 0D 08 46 " + "AB " * 18 + "00"
+    long = c.get("/api/rom-patch?hex=" + long_hex.replace(" ", "")).get_json()
+    assert long["reverb"] is False and [(w["at"], w["bytes"]) for w in long["writes"]] == [
+        (0xD1750, long_hex.strip()), (0xD0C60, "00")]
+    assert c.get("/api/rom-patch?hex=E00D0846C800").status_code == 400
+
+
+def test_the_limits_agree_everywhere(world):
+    """The byte limit is written in services/tune.py; the database check, schema.sql and the
+    docs page must agree with it."""
+    import re
+    from data.models import TRACK_BYTE_LEN_CHECK
+    from services import tune
+    assert TRACK_BYTE_LEN_CHECK.endswith("AND %d" % tune.MAX_BYTES)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    assert "CHECK (byte_len BETWEEN 4 AND %d)" % tune.MAX_BYTES in open(os.path.join(root, "schema.sql")).read()
+    _, client = world
+    docs = client().get("/hex-format.html").get_data(as_text=True)
+    assert "ending at <code>0x%X</code>" % (tune.ROM_OFFSET + tune.MAX_BYTES - 1) in docs
+    page = client().get("/").get_data(as_text=True)
+    assert "Up to %d bytes" % tune.REVERB_MAX_TUNE in page
+    rules = re.search(r'<script type="application/json" id="tuneRules">(.*?)</script>', page).group(1)
+    import json
+    assert json.loads(rules) == tune.editor_rules()
+
+
+# ---- static files ------------------------------------------------------
+def test_static_links_carry_a_content_hash(world):
+    import re
+    _, client = world
+    c = client()
+    page = c.get("/").get_data(as_text=True)
+    links = re.findall(r'(?:src|href)="(/static/[^"]+)"', page)
+    assert links and all(re.search(r"\?v=[0-9a-f]{10}$", u) for u in links), links
+    hashed = c.get(links[0])
+    assert hashed.status_code == 200 and "immutable" in hashed.headers["Cache-Control"]
+    plain = c.get(links[0].split("?")[0])
+    assert plain.headers["Cache-Control"] == "no-cache"
+
+
+def test_the_editor_page_knows_who_is_signed_in(world):
+    _, client = world
+    alice = client("alice")
+    assert 'data-me="%d"' % uid(alice) in alice.get("/").get_data(as_text=True)
+    assert 'data-me=""' in client().get("/").get_data(as_text=True)
+
+
+def test_page_titles_start_with_the_site_name(world):
+    _, client = world
+    c = client()
+    assert "<title>LttP Flute Library</title>" in c.get("/").get_data(as_text=True)
+    assert "<title>LttP Flute Library · About</title>" in c.get("/about").get_data(as_text=True)
+    assert "<title>LttP Flute Library · Release notes</title>" in c.get("/release-notes").get_data(as_text=True)

@@ -5,6 +5,7 @@
 (function(){
 var C=window.FluteCore, F=window.Flute, $=function(id){return document.getElementById(id)};
 var canSubmit=$('shareBox').getAttribute('data-can-submit')==='1';
+var meId=+$('shareBox').getAttribute('data-me')||null;   /* who is signed in, from the page itself */
 var lastHex=null, timer=0, reqId=0;
 var current=null;   /* the library or submitted tune now on the staff, when it is one */
 var editing=null;   /* while editing: {track, hex, title} as they were when Edit was pressed */
@@ -25,7 +26,7 @@ function show(state,info){
     $('submit').disabled=!canSubmit||!n||over;
     if(canSubmit){
       var hint=$('submitHint');
-      hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the 45-byte limit. Shorten it before you submit.':'';
+      hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the '+C.BUDGET+'-byte limit. Shorten it before you submit.':'';
       hint.hidden=!hint.textContent;
     }
     return;
@@ -52,8 +53,6 @@ function show(state,info){
     :(mine?'You submitted this tune. It shows in the library once a moderator approves it.':'Someone has submitted this tune and it is waiting for review. Change any note to make it your own.');
 }
 
-var meId=null;
-get('/api/me').then(function(j){meId=j.user?j.user.id:null},function(){});
 
 function lookup(hex){
   var id=++reqId;
@@ -82,7 +81,7 @@ function syncEdit(){
   var changed=F.hex()!==editing.hex||$('editTitle').value.trim()!==editing.title;
   $('editSave').disabled=!n||over||!changed||!$('editTitle').value.trim();
   hint.className='hint';
-  hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the 45-byte limit. Shorten it before you save.':EDIT_HINT;
+  hint.textContent=!n?'Add some notes to the staff first.':over?'This tune is over the '+C.BUDGET+'-byte limit. Shorten it before you save.':EDIT_HINT;
 }
 function startEdit(){
   if(!current||!current.edit)return;

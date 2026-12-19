@@ -1,15 +1,22 @@
 /* Shared tune code: byte format and playback. Used by every page that plays a tune.
-   (IPS patches come from the server: /tracks/<id>.ips) */
+   (IPS patches and Record's ROM writes come from the server: services/tune.py) */
 (function(){
-var BUDGET=45, BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK=12, TUNE_AT=0xD1750;
-/* The game plays a reverb with the flute (SFX2 $3E): the same notes, quieter and 4 ticks later.
-   It is built from the tune, never composed. services/tune.py builds the same bytes for IPS files.
-   A tune of up to 21 bytes keeps it. A longer tune runs on into the reverb's 24 bytes (45 in all,
-   0xD1750-0xD177C), and the flute's accompaniment byte at 0xD0C60 goes from $3E to $00 so the
-   game stops playing it. */
-var P_LO=0x91, P_HI=0xC0;   /* the pitches the staff supports: C3 to B6 */
-var REVERB_AT=0xD1765, REVERB_BUDGET=24, REVERB_DELAY=[0x04,0x00,0xA8], REVERB_DROP=30, REVERB_MAX_TUNE=21;
-var ACCOMP_AT=0xD0C60, ACCOMP_REVERB=0x3E, ACCOMP_NONE=0x00;
+/* The limits come from the server (services/tune.py, via the tuneRules block in base.html), so
+   they are written down in one place. Patching a ROM is also the server's: see /api/rom-patch. */
+var RULES=JSON.parse(document.getElementById('tuneRules').textContent);
+var BUDGET=RULES.max_bytes, REVERB_MAX_TUNE=RULES.reverb_max_tune;   /* past REVERB_MAX_TUNE bytes a tune has no reverb */
+var P_LO=RULES.pitch_lo, P_HI=RULES.pitch_hi;     /* the pitches the staff supports */
+var NOTE_LO=RULES.note_lo, NOTE_HI=RULES.note_hi; /* what the engine reads as a note */
+var BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK_DEFAULT=12;
+/* Milliseconds per tick for playback. Admins can tune it with the editor's speed slider; the
+   choice is kept in this browser and used on every page. */
+var MS_TICK=MS_TICK_DEFAULT;
+try{var saved=parseFloat(localStorage.getItem('flute-ms-tick'));if(saved>=4&&saved<=24)MS_TICK=saved}catch(e){}
+function msTick(){return MS_TICK}
+function setMsTick(ms){
+  MS_TICK=ms>=4&&ms<=24?ms:MS_TICK_DEFAULT;
+  try{if(MS_TICK===MS_TICK_DEFAULT)localStorage.removeItem('flute-ms-tick');else localStorage.setItem('flute-ms-tick',String(MS_TICK))}catch(e){}
+}
 var NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function hex2(n){return (n<16?'0':'')+n.toString(16).toUpperCase()}
 function midiOf(p){return ANCHOR+(p-BASE)}
@@ -40,25 +47,38 @@ function parseHex(str){
     var x=b[i];
     if(x===0)break;
     if(x<0x80){dur=x;i++;if(i<b.length&&b[i]<0x80){vol=b[i];i++}continue}  /* volume 00 is a rest */
-    if(x<=0xC7){
-      if(x<P_LO||x>P_HI)throw new Error('Pitch $'+hex2(x)+' at position '+(i+1)+' is outside the range the staff supports ($91 to $C0).');
+    if(x>=NOTE_LO&&x<=NOTE_HI){
+      if(x<P_LO||x>P_HI)throw new Error('Pitch $'+hex2(x)+' at position '+(i+1)+' is outside the range the staff supports ($'+hex2(P_LO)+' to $'+hex2(P_HI)+').');
       out.push({p:x,dur:dur,vol:vol});i++;continue}
     if(x===0xE0){i+=2;continue}
     throw new Error('Byte '+hex2(x)+' at position '+(i+1)+' is a command this editor does not handle.');
   }
   return out;
 }
-/* 30 lower, but never below half (rounded up), so a rest stays silent and 1 stays 1 */
-function reverbVolume(v){return Math.max(v-REVERB_DROP,Math.ceil(v/2))}
-/* tune bytes -> reverb bytes: header, a silent 4-tick note, then the tune with every volume lowered */
-function reverb(bytes){
-  var out=bytes.slice(0,2).concat(REVERB_DELAY),body=bytes.slice(2),i=0;
-  while(i<body.length){
-    var x=body[i++];out.push(x);
-    if(x>0&&x<0x80&&i<body.length-1&&body[i]<0x80)out.push(reverbVolume(body[i++]));
+/* ---- note values ----
+   From the original tune (five 8-tick notes and a 96-tick note in a 17/16 bar), 8 ticks is a
+   16th note, so a whole note is 128 ticks. The engine's longest length is 127, which is close
+   enough to count as a whole note. */
+var VALUES=[['Whole',128],['Half',64],['Quarter',32],['8th',16],['16th',8],['32nd',4],['64th',2],['128th',1]];
+/* ticks -> {base, ticks (of the base), dots (0-2), exact, name}. A length that is not a plain,
+   dotted or double-dotted value is "exact: false": it is drawn as the longest value that fits,
+   and its name lists the values it would be tied from ("Quarter + 16th"). */
+function noteValue(d){
+  if(d===127)d=128;
+  for(var i=0;i<VALUES.length;i++){
+    var v=VALUES[i],b=v[1];
+    if(d===b)return {base:v[0],ticks:b,dots:0,exact:true,name:v[0]};
+    if(d*2===b*3)return {base:v[0],ticks:b,dots:1,exact:true,name:'Dotted '+lower(v[0])};
+    if(d*4===b*7)return {base:v[0],ticks:b,dots:2,exact:true,name:'Double-dotted '+lower(v[0])};
   }
-  return out;
+  var best=null;   /* the longest exact value that fits */
+  VALUES.forEach(function(v){[[v[1],0],[v[1]*3/2,1],[v[1]*7/4,2]].forEach(function(c){
+    if(c[0]<=d&&c[0]===Math.floor(c[0])&&(!best||c[0]>best.len))best={len:c[0],base:v[0],ticks:v[1],dots:c[1]}})});
+  var parts=[],left=d;
+  VALUES.forEach(function(v){while(left>=v[1]){parts.push(v[0]);left-=v[1]}});
+  return {base:best.base,ticks:best.ticks,dots:best.dots,exact:false,name:parts.map(function(p,k){return k?lower(p):p}).join(' + ')};
 }
+function lower(n){return n.charAt(0).toLowerCase()+n.slice(1)}
 /* does a tune of this many bytes keep the reverb? */
 function hasReverb(len){return len<=REVERB_MAX_TUNE}
 function compact(hex){return String(hex||'').replace(/\s+/g,'')}
@@ -112,9 +132,8 @@ function download(data,name){
   document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
 }
 
-window.FluteCore={BUDGET:BUDGET,MS_TICK:MS_TICK,TUNE_AT:TUNE_AT,REVERB_AT:REVERB_AT,REVERB_BUDGET:REVERB_BUDGET,REVERB_MAX_TUNE:REVERB_MAX_TUNE,
-  ACCOMP_AT:ACCOMP_AT,ACCOMP_REVERB:ACCOMP_REVERB,ACCOMP_NONE:ACCOMP_NONE,hasReverb:hasReverb,
-  hex2:hex2,midiOf:midiOf,nameOf:nameOf,encode:encode,parseHex:parseHex,reverb:reverb,compact:compact,play:play,playHex:playHex,stop:stop,preview:preview,
+window.FluteCore={BUDGET:BUDGET,MS_TICK_DEFAULT:MS_TICK_DEFAULT,msTick:msTick,setMsTick:setMsTick,REVERB_MAX_TUNE:REVERB_MAX_TUNE,P_LO:P_LO,P_HI:P_HI,hasReverb:hasReverb,noteValue:noteValue,
+  hex2:hex2,midiOf:midiOf,nameOf:nameOf,encode:encode,parseHex:parseHex,compact:compact,play:play,playHex:playHex,stop:stop,preview:preview,
   pause:pause,resume:resume,playing:playing,paused:paused,
   download:download};
 })();

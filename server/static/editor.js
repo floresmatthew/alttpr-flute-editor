@@ -4,7 +4,7 @@ var C=window.FluteCore, BUDGET=C.BUDGET, BASE=0xAB;
 var ORIGINAL="E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00";
 var SEMI=[0,2,4,5,7,9,11];
 var NAT={0:[0,0],1:[0,1],2:[1,0],3:[1,1],4:[2,0],5:[3,0],6:[3,1],7:[4,0],8:[4,1],9:[5,0],10:[5,1],11:[6,0]};
-var YB=150, SMIN=21, SMAX=48, X0=96, P_LO=0x91, P_HI=0xC0;   /* the staff runs C3 ($91) to B6 ($C0) */
+var YB=150, SMIN=21, SMAX=48, X0=96, P_LO=C.P_LO, P_HI=C.P_HI;   /* the staff's steps run C3 to B6, the pitches the server allows */
 var $=function(id){return document.getElementById(id)};
 var notes=[], sel=-1, brush={dur:8,vol:0x46}, xs=[], playIdx=-1, hexDirty=false, listeners=[];
 var hex2=C.hex2, midiOf=C.midiOf, nameOf=C.nameOf;
@@ -21,6 +21,50 @@ function currentHex(){return C.encode(notes).map(function(c){return hex2(c.b)}).
 var REST_PATH='<path d="M2.2 0L8.4 7.6C6.2 9.6 5.6 12.2 7.6 15L9.2 17C6.6 15.8 3.6 16.6 4.4 20C4.8 22.2 6.2 24 7.4 25.6C3.6 24.2 1 21.6 1.8 18.4C2.4 15.8 5 15.2 6.6 15.8L1.4 9.4C3.8 7.6 4.6 4.6 2.2 0Z"/>';
 var REST_Y=YB-20;
 function isRest(n){return n.vol===0}
+var FLAGS={'8th':1,'16th':2,'32nd':3,'64th':4,'128th':4};
+/* A note drawn from its length: open head for half and whole, no stem on a whole, flags for
+   8th and shorter, and one or two dots. On a line, a dot sits in the space above. */
+function noteSvg(cx,cy,st,v,col){
+  var open=v.base==='Half'||v.base==='Whole',k=FLAGS[v.base]||0,h='';
+  h+='<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+(v.base==='Whole'?7.4:6.5)+'" ry="4.6" transform="rotate(-20 '+cx+' '+cy+')" style="fill:'+(open?'var(--surface)':col)+';stroke:'+col+';stroke-width:1.6"/>';
+  if(v.base!=='Whole'){
+    var up=st<34,sx=up?cx+6:cx-6,len=30+Math.max(0,k-2)*6,end=up?cy-len:cy+len;
+    h+='<line x1="'+sx+'" x2="'+sx+'" y1="'+cy+'" y2="'+end+'" style="stroke:'+col+';stroke-width:1.3"/>';
+    for(var f=0;f<k;f++){
+      var fy=up?end+f*6:end-f*6;
+      h+='<path d="M'+sx+' '+fy+(up?' c0.6 4.6 7.2 5.6 5.6 12.6':' c0.6 -4.6 7.2 -5.6 5.6 -12.6')+'" style="fill:none;stroke:'+col+';stroke-width:1.6;stroke-linecap:round"/>';
+    }
+  }
+  var dy=st%2===0?cy-5:cy;
+  for(var d=0;d<v.dots;d++)h+='<circle cx="'+(cx+12+d*5)+'" cy="'+dy+'" r="1.8" style="fill:'+col+'"/>';
+  return h;
+}
+/* A rest drawn from its length: whole hangs from the fourth line, half sits on the middle line,
+   quarter is the usual squiggle, 8th and shorter have one blob per flag. */
+function restSvg(cx,v,col){
+  var h='',top=YB-30;
+  if(v.base==='Whole')h+='<rect x="'+(cx-6)+'" y="'+top+'" width="12" height="5" style="fill:'+col+'"/>';
+  else if(v.base==='Half')h+='<rect x="'+(cx-6)+'" y="'+(YB-25)+'" width="12" height="5" style="fill:'+col+'"/>';
+  else if(v.base==='Quarter')h+='<g transform="translate('+(cx-6.5)+','+(REST_Y-17)+') scale(1.3)" style="fill:'+col+'">'+REST_PATH+'</g>';
+  else{
+    var k=FLAGS[v.base]||1,y0=YB-28,y1=y0+12+6*(k-1),x0=cx+4,x1=cx-1+(k>2?-(k-2)*2:0);
+    h+='<line x1="'+x0+'" y1="'+y0+'" x2="'+x1+'" y2="'+y1+'" style="stroke:'+col+';stroke-width:1.5;stroke-linecap:round"/>';
+    for(var f=0;f<k;f++){
+      var t=(f*6)/(y1-y0),px=x0+(x1-x0)*t,py=y0+f*6,bx=px-6.5,by=py+2.2;
+      h+='<circle cx="'+bx+'" cy="'+by+'" r="2.4" style="fill:'+col+'"/><path d="M'+bx+' '+(by+1)+' Q'+(px-2.5)+' '+(py+3.5)+' '+px+' '+py+'" style="fill:none;stroke:'+col+';stroke-width:1.4"/>';
+    }
+  }
+  for(var d=0;d<v.dots;d++)h+='<circle cx="'+(cx+11+d*5)+'" cy="'+(YB-25)+'" r="1.8" style="fill:'+col+'"/>';
+  return h;
+}
+/* The same shapes, small, for the Length buttons */
+function noteIcon(base){
+  var k=FLAGS[base]||0,open=base==='Half'||base==='Whole',g='';
+  g+='<ellipse cx="8" cy="25" rx="'+(base==='Whole'?7:6.2)+'" ry="4.5" transform="rotate(-20 8 25)" style="fill:'+(open?'none':'currentColor')+';stroke:currentColor;stroke-width:1.6"/>';
+  if(base!=='Whole')g+='<line x1="13.8" y1="23.5" x2="13.8" y2="2" style="stroke:currentColor;stroke-width:1.6"/>';
+  for(var f=0;f<k;f++)g+='<path d="M13.8 '+(2+f*5.5)+' c0.5 3.6 6 4.4 4.6 9.6" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"/>';
+  return '<svg width="16" height="24" viewBox="0 0 22 32" aria-hidden="true">'+g+'</svg>';
+}
 var CLEF='<g transform="translate(0,40)" style="stroke:var(--ink);stroke-width:1.8;fill:none;stroke-linecap:round"><path d="M30 58 L30 120 C30 127 22 127 22 122"/><path d="M30 60 C25 52 31 48 34 54 C36 60 31 68 22 80 C14 92 14 104 22 108 C31 112 36 102 31 97 C27 93 20 96 22 102"/></g>';
 function render(){
   var cells=C.encode(notes), cost={};
@@ -36,18 +80,16 @@ function render(){
   notes.forEach(function(n,i){
     var m=midiOf(n.p), si=stepOf(m), st=Math.max(SMIN,Math.min(SMAX,si.step)), bad=st!==si.step;
     var cx=xs[i], cy=yOf(st), on=i===sel, col=on?'var(--pitch)':(i===playIdx?'var(--len)':'var(--ink)');
+    var val=C.noteValue(n.dur);
     if(isRest(n)){
       if(on)h+='<rect x="'+(cx-14)+'" y="'+(REST_Y-21)+'" width="28" height="42" rx="6" style="fill:var(--pitch);opacity:.14"/>';
-      h+='<g transform="translate('+(cx-6.5)+','+(REST_Y-17)+') scale(1.3)" style="fill:'+col+'">'+REST_PATH+'</g>';
+      h+='<g class="rest" data-value="'+val.name+'">'+restSvg(cx,val,col)+'</g>';
     }else{
     if(st<=28)for(var s=28;s>=st;s-=2)h+='<line x1="'+(cx-10)+'" x2="'+(cx+10)+'" y1="'+yOf(s)+'" y2="'+yOf(s)+'" style="stroke:var(--ink);stroke-width:.8"/>';
     if(st>=40)for(var s2=40;s2<=st;s2+=2)h+='<line x1="'+(cx-10)+'" x2="'+(cx+10)+'" y1="'+yOf(s2)+'" y2="'+yOf(s2)+'" style="stroke:var(--ink);stroke-width:.8"/>';
     if(on)h+='<rect x="'+(cx-18)+'" y="'+(cy-14)+'" width="36" height="28" rx="6" style="fill:var(--pitch);opacity:.14"/>';
     if(si.sharp)h+='<text x="'+(cx-17)+'" y="'+(cy+5)+'" style="font:15px var(--sans);fill:'+col+'">&#9839;</text>';
-    var open=n.dur>=48;
-    h+='<ellipse cx="'+cx+'" cy="'+cy+'" rx="6.5" ry="4.6" transform="rotate(-20 '+cx+' '+cy+')" style="fill:'+(open?'var(--surface)':col)+';stroke:'+col+';stroke-width:1.6"/>';
-    var up=st<34;
-    h+='<line x1="'+(up?cx+6:cx-6)+'" x2="'+(up?cx+6:cx-6)+'" y1="'+cy+'" y2="'+(up?cy-30:cy+30)+'" style="stroke:'+col+';stroke-width:1.3"/>';
+    h+='<g class="note" data-value="'+val.name+'">'+noteSvg(cx,cy,st,val,col)+'</g>';
     }
     h+='<rect x="'+(cx-10)+'" y="205" width="'+(gaps[i]-8)+'" height="5" rx="2" style="fill:'+(on?'var(--len)':'var(--line)')+'"/>';
     var tc=bad?'var(--bad)':(on?'var(--pitch)':'var(--ink)');
@@ -67,14 +109,12 @@ function render(){
   });
   for(var f=total;f<BUDGET;f++)ch+='<div class="cell free"><b>--</b><i>free</i></div>';
   $('cells').innerHTML=ch;
-  $('used').textContent=total;
-  $('used').className=over?'over':'';
-  $('free').innerHTML=over?'<span class="over">'+(total-BUDGET)+' over. Shorten the tune or reuse one length and volume.</span>':(BUDGET-total)+' free';
   var noRvb=!over&&!C.hasReverb(total);   /* past 21 bytes the tune takes the reverb's space */
   document.querySelectorAll('.rvtag').forEach(function(t){t.hidden=!noRvb});
   if(!(hexDirty&&document.activeElement===$('hex'))){$('hex').value=currentHex();hexDirty=false}
-  var secs=notes.reduce(function(a,n){return a+n.dur},0)*C.MS_TICK/1000;
-  $('total').textContent=notes.length+(notes.length===1?' note':' notes')+' · about '+secs.toFixed(1)+' s';
+  var secs=notes.reduce(function(a,n){return a+n.dur},0)*C.msTick()/1000;
+  $('total').textContent=notes.length+(notes.length===1?' note':' notes')+' · about '+secs.toFixed(1)+' s · ';
+  var tb=$('totalBytes');tb.textContent=total+' of '+BUDGET+' bytes'+(over?' · '+(total-BUDGET)+' over':'');tb.className=over?'over':'';
   syncControls();
   var hx=currentHex();listeners.forEach(function(fn){fn(hx,over,notes.length)});
 }
@@ -86,7 +126,10 @@ function syncControls(){
   if(document.activeElement!==$('dur'))$('dur').value=d;
   if(document.activeElement!==$('vol'))$('vol').value=v;
   ['semiDn','semiUp','octDn','octUp','del'].forEach(function(id){$(id).disabled=!n});
-  Array.prototype.forEach.call($('chips').children,function(b){b.setAttribute('aria-pressed',String(+b.dataset.v===d))});
+  var val=C.noteValue(d),plainOrDotted=val.exact&&val.dots<2;
+  Array.prototype.forEach.call($('chips').querySelectorAll('[data-base]'),function(b){b.setAttribute('aria-pressed',String(plainOrDotted&&b.dataset.base===val.base))});
+  var dot=$('dotted');dot.setAttribute('aria-pressed',String(plainOrDotted&&val.dots===1));dot.disabled=val.base==='Whole';
+  $('durName').textContent='= '+val.name+(val.exact?'':' (tied)');
   Array.prototype.forEach.call($('vchips').children,function(b){b.setAttribute('aria-pressed',String(+b.dataset.v===v))});
 }
 
@@ -194,12 +237,34 @@ function clampInt(v,lo,hi,dflt){v=parseInt(v,10);return isNaN(v)?dflt:Math.max(l
 $('semiUp').onclick=function(){shift(1)};$('semiDn').onclick=function(){shift(-1)};
 $('octUp').onclick=function(){shift(12)};$('octDn').onclick=function(){shift(-12)};
 $('del').onclick=function(){if(sel<0)return;notes.splice(sel,1);sel=Math.min(sel,notes.length-1);render()};
-$('dur').oninput=function(){var v=clampInt(this.value,1,127,brush.dur);brush.dur=v;edit(function(n){n.dur=v})};
+$('dur').oninput=function(){var v=clampInt(this.value,1,127,brush.dur);brush.dur=v;if(sel<0)syncControls();else edit(function(n){n.dur=v})};
 $('vol').oninput=function(){var v=clampInt(this.value,0,127,brush.vol);brush.vol=v;edit(function(n){n.vol=v})};
 $('dur').onblur=$('vol').onblur=syncControls;
 var REST_MSG='Rest: volume 0 is silent. Changing volume costs 3 bytes, and so does changing back, so a rest in the middle of a tune uses about 6 bytes.';
 function chip(parent,v,label,fn){var b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.dataset.v=v;b.setAttribute('aria-pressed','false');b.onclick=fn;parent.appendChild(b);return b}
-[4,8,16,24,32,48,96].forEach(function(v){chip($('chips'),v,String(v),function(){brush.dur=v;if(sel>=0)notes[sel].dur=v;render()})});
+/* Length: six plain values plus a Dotted switch (Quarter + Dotted = 48). A whole note cannot be
+   dotted (the longest length is 127). */
+function setDur(v){brush.dur=v;if(sel>=0)notes[sel].dur=v;render()}
+function curDur(){return sel>=0?notes[sel].dur:brush.dur}
+var LENGTHS=[['32nd',4],['16th',8],['8th',16],['Quarter',32],['Half',64],['Whole',127]];
+LENGTHS.forEach(function(l){
+  var b=chip($('chips'),l[1],'',function(){
+    var dotted=$('dotted').getAttribute('aria-pressed')==='true'&&l[1]!==127;
+    setDur(dotted?l[1]*3/2:l[1]);
+  });
+  b.className='chip ic';b.title=l[1]+' ticks';b.innerHTML=noteIcon(l[0])+'<span>'+l[0]+'</span>';b.dataset.base=l[0];
+});
+(function(){
+  var sep=document.createElement('span');sep.className='chipsep';$('chips').appendChild(sep);
+  var b=chip($('chips'),0,'Dotted \u00B7',function(){
+    var v=C.noteValue(curDur());
+    if(v.base==='Whole')return;
+    var plain=v.base==='Whole'?127:v.ticks;
+    var next=v.exact&&v.dots===1?plain:plain*3/2;
+    if(next===Math.floor(next))setDur(next);   /* a 128th (1 tick) cannot be dotted */
+  });
+  b.id='dotted';b.title='Dotted: half as long again';
+})();
 [0,40,70,100].forEach(function(v){
   var b=chip($('vchips'),v,String(v),function(){brush.vol=v;if(sel>=0)notes[sel].vol=v;render()});
   if(v===0){b.title=REST_MSG;b.setAttribute('aria-label','Rest (volume 0)');b.innerHTML='<svg width="10" height="22" viewBox="0 0 10 26" aria-hidden="true">'+REST_PATH+'</svg>'}
@@ -256,6 +321,16 @@ document.addEventListener('keydown',function(e){
   e.preventDefault();
 });
 
+/* Admins only: playback speed in ms per tick, shown when they open it from the transport bar. */
+if($('speedBtn')){
+  var sp=$('speed'),out=$('speedOut');
+  function paintSpeed(){var ms=C.msTick();sp.value=ms;out.textContent=ms+' ms per tick';$('speedReset').disabled=ms===C.MS_TICK_DEFAULT}
+  $('speedBtn').onclick=function(){var b=$('speedBox'),open=b.hidden;b.hidden=!open;this.setAttribute('aria-expanded',String(open));this.textContent=open?'Hide speed':'Speed'};
+  sp.oninput=function(){C.setMsTick(parseFloat(sp.value));paintSpeed();render()};
+  $('speedReset').onclick=function(){C.setMsTick(C.MS_TICK_DEFAULT);paintSpeed();render()};
+  paintSpeed();
+}
+
 /* Esc hides the "No reverb" tooltip until the pointer or focus moves on. */
 document.querySelectorAll('.rvtag').forEach(function(t){
   t.addEventListener('keydown',function(e){if(e.key==='Escape')t.classList.add('notip')});
@@ -263,28 +338,26 @@ document.querySelectorAll('.rvtag').forEach(function(t){
   t.addEventListener('focusout',function(){t.classList.remove('notip')});
 });
 
-/* ---- Record: patch your own ROM (works for any tune, in the library or not) ---- */
-var PTR_AT=0xD0BF4, REVERB_PTR_AT=0xD0C4A;
+/* ---- Record: patch your own ROM (works for any tune, in the library or not) ----
+   The server says what to check and write (/api/rom-patch, from services/tune.py, the same
+   writes as IPS files). The ROM file itself stays in this browser tab. */
 function hexAt(o){return '0x'+o.toString(16).toUpperCase()}
-function patchRom(buf,name){
-  var data=C.encode(notes).map(function(c){return c.b});
-  if(data.length>BUDGET){throw new Error('That tune is over the '+BUDGET+'-byte limit, so it would spill into other data.')}
+function bytesOf(h){return h.split(' ').map(function(x){return parseInt(x,16)})}
+function romPlan(){
+  return fetch('/api/rom-patch?hex='+encodeURIComponent(C.compact(currentHex())),{credentials:'same-origin'})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not build the patch.');return j})},
+          function(){throw new Error('Could not reach the server to build the patch. Check your connection and try again.')});
+}
+function patchRom(buf,name,plan){
   var rom=new Uint8Array(buf),size=rom.length,h=size%1024;
   if(h!==0&&h!==512)throw new Error('That file does not look like a SNES ROM (its size is not a whole number of 1 KB blocks, with or without a 512-byte header).');
   if(size>16*1024*1024)throw new Error('That file is too large to be an A Link to the Past ROM.');
   if(size-h<0x100000)throw new Error('That ROM is smaller than 1 MB, so it is not A Link to the Past.');
-  var odd=' It may be a different version or region, so nothing was patched.';
-  if(rom[PTR_AT+h]!==0xA0||rom[PTR_AT+h+1]!==0x23)throw new Error('This ROM does not have the flute sound where expected (the pointer at '+hexAt(PTR_AT+h)+' should be A0 23).'+odd);
-  if(rom[REVERB_PTR_AT+h]!==0xB5||rom[REVERB_PTR_AT+h+1]!==0x23)throw new Error('This ROM does not have the flute reverb where expected (the pointer at '+hexAt(REVERB_PTR_AT+h)+' should be B5 23).'+odd);
-  var acc=rom[C.ACCOMP_AT+h];
-  if(acc!==C.ACCOMP_REVERB&&acc!==C.ACCOMP_NONE)throw new Error('This ROM has an unexpected byte at '+hexAt(C.ACCOMP_AT+h)+' (it should be 3E or 00).'+odd);
-  var off=C.TUNE_AT+h;
-  for(var i=0;i<data.length;i++)rom[off+i]=data[i];
-  if(C.hasReverb(data.length)){   /* the reverb that plays with it, switched on */
-    var rv=C.reverb(data),roff=C.REVERB_AT+h;
-    for(var r=0;r<rv.length;r++)rom[roff+r]=rv[r];
-    rom[C.ACCOMP_AT+h]=C.ACCOMP_REVERB;
-  }else rom[C.ACCOMP_AT+h]=C.ACCOMP_NONE;   /* a longer tune uses the reverb's space, so it is switched off */
+  plan.checks.forEach(function(c){
+    var at=c.at+h,ok=c.want.some(function(w){return bytesOf(w).every(function(b,k){return rom[at+k]===b})});
+    if(!ok)throw new Error('This ROM does not have '+c.what+' where expected ('+hexAt(at)+' should hold '+c.want.join(' or ')+'). It may be a different version or region, so nothing was patched.');
+  });
+  plan.writes.forEach(function(w){rom.set(bytesOf(w.bytes),w.at+h)});
   var n=size-h;
   if(n>=0x80000&&(n&(n-1))===0){
     var c=0x7FDC+h,old=rom[c]|(rom[c+1]<<8),oc=rom[c+2]|(rom[c+3]<<8);
@@ -305,8 +378,9 @@ $('romfile').onchange=function(){
   var r=new FileReader();
   r.onerror=function(){say('Could not read that file.',true)};
   r.onload=function(){
-    try{var out=patchRom(r.result,f.name);C.download(out.blob,out.name);say('')}
-    catch(e){say(e.message,true)}
+    if(C.encode(notes).length>BUDGET){say('That tune is over the '+BUDGET+'-byte limit, so it would spill into other data.',true);return}
+    romPlan().then(function(plan){var out=patchRom(r.result,f.name,plan);C.download(out.blob,out.name);say('')})
+      .catch(function(e){say(e.message,true)});
   };
   r.readAsArrayBuffer(f);
 };
@@ -325,7 +399,7 @@ window.Flute={
 };
 (function(){
   var t=null;try{t=new URLSearchParams(location.search).get('t')}catch(e){}
-  if(t&&/^[0-9a-fA-F]{2,90}$/.test(t)&&t.length%2===0){
+  if(t&&/^[0-9a-fA-F]+$/.test(t)&&t.length>=2&&t.length<=BUDGET*2&&t.length%2===0){
     var h=t.match(/../g).join(' ').toUpperCase();
     try{var ns=C.parseHex(h);if(!ns.length)throw new Error('it has no notes');notes=ns;sel=-1;render();return}
     catch(e){load(ORIGINAL,true);say('The shared link has a tune that could not be read, so the original was loaded. ('+e.message+')',true);return}

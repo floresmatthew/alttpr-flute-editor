@@ -30,15 +30,16 @@ Services return plain dicts and an `Actor` (the signed-in user's id, name, roles
 | `web/auth.py` | Discord sign-in, callback and sign-out |
 | `web/security.py` | Current user, CSRF guard, security headers, error pages |
 | `web/templates/` | Jinja templates. `base.html` holds the shared menu, `_ui.html` small shared pieces |
-| `services/` | `auth.py`, `tracks.py`, `ratings.py`, `users.py`, `roles.py`, `health.py`, `tune.py` (tune checks and IPS), `errors.py` |
+| `services/` | `auth.py`, `tracks.py`, `ratings.py`, `users.py`, `roles.py`, `health.py`, `tune.py` (tune rules, limits, ROM writes and IPS), `errors.py` |
 | `data/` | `models.py` (tables and the role/permission seed data), `db.py`, `repositories.py` |
 | `schema.sql` | The same schema as plain Postgres DDL (reference) |
 | `static/` | `site.css`, `editor.css` and the JavaScript listed below |
 | `Dockerfile` | Production image (gunicorn on port 8000, non-root) |
 | `deploy/Dockerrun.aws.json` | Beanstalk file that points at your image in ECR |
-| `tests/` | `pytest` suite |
+| `tests/` | `pytest` suite: `test_app.py` (server), `test_layers.py`, `test_browser.py` (the editor in a real browser) |
+| `tools/dev_server.py` | The site on your machine with test accounts and sample tunes, no Discord needed. Never deployed |
 
-JavaScript is used only where it has to be: `editor.js` (the staff editor), `core.js` (byte format and sound), `editor-page.js` (share box, library bar, ROM patching), `theme.js` (light/dark, loaded first) and `site.js` (theme button, Help menu, play and copy buttons). Every other page works without JavaScript.
+JavaScript is used only where it has to be: `editor.js` (the staff editor and Record), `core.js` (byte format and sound), `editor-page.js` (share box, library bar, editing), `theme.js` (light/dark, loaded first) and `site.js` (theme button, Help menu, play and copy buttons). Every other page works without JavaScript.
 
 ## Pages
 
@@ -56,7 +57,22 @@ Every page uses the same menu. Review and Users show only to people who can use 
 
 Forms post to `/submit`, `/tracks/<id>/rate`, `/tracks/<id>/delete`, `/review/<id>/approve|reject` and `/admin/users/roles`. Each form carries a CSRF token.
 
+## One place for the tune rules
+
+The limits (45 bytes, 21 with reverb, the pitch range) and everything Record and IPS files write into a ROM live in `services/tune.py`. Pages get the limits through `tune_rules` (and `core.js` reads them from the `tuneRules` block in `base.html`); Record asks `/api/rom-patch` what to check and write. A test fails if the database check, `schema.sql` or the docs page disagree with `tune.py`.
+
+Static files are linked with a hash of their contents (`asset('editor.js')` in templates gives `/static/editor.js?v=…`), so browsers can keep them for a year and still get the new file after a deploy.
+
 ## Run locally
+
+The quick way, with test accounts (admin, alice, bob) and a few tunes:
+
+```
+pip install -r requirements.txt
+python tools/dev_server.py            # http://127.0.0.1:8765/dev to sign in; --fresh to start over
+```
+
+With your own settings and real Discord sign-in:
 
 ```
 python -m venv .venv && . .venv/bin/activate
@@ -71,9 +87,12 @@ flask --app 'app:create_app()' run
 ## Tests
 
 ```
+pip install -r requirements-dev.txt
 pytest -q                                   # SQLite
 TEST_DATABASE_URL=postgresql://user:pw@localhost/flutetest pytest -q   # Postgres (wipes that database)
 ```
+
+The browser tests use the Microsoft Edge installed on the machine. Set `FLUTE_BROWSER=chromium` to use Playwright's Chromium instead (after `playwright install chromium`). Without Playwright installed they are skipped.
 
 ## Docker
 
@@ -105,6 +124,7 @@ AWS t4g servers are ARM. On an Intel/AMD machine build with
 | GET | `/api/me` (includes `pending_reviews` for reviewers) | – |
 | GET | `/api/tracks?scope=approved\|mine\|pending\|reviewed&sort=new\|top\|most\|old&q=&limit=&offset=` | `mine`: signed in; `pending`, `reviewed`: `track.review` |
 | GET | `/api/tracks/lookup?hex=` | – (an unapproved tune shows details only to its author and reviewers) |
+| GET | `/api/rom-patch?hex=` (what Record checks and writes; offsets for an unheadered ROM) | – |
 | POST | `/api/tracks` `{title, hex}` | `track.submit` |
 | POST | `/api/tracks/<id>/approve`, `/reject` | `track.review` |
 | DELETE | `/api/tracks/<id>` | `track.delete_any`, or own + `track.delete_own` |

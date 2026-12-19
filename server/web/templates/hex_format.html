@@ -51,7 +51,21 @@
 <tr><td>Length only</td><td>2</td><td><span class="b len">60</span><span class="b note">B4</span></td></tr>
 <tr><td>Volume, or the first note (the length is written again)</td><td>3</td><td><span class="b len">08</span><span class="b vol">3C</span><span class="b note">AB</span></td></tr>
 </tbody></table></div>
-<p>A tune can be up to 45 bytes: 2 for the header, 1 for the end and up to 42 for notes. A tune of 21 bytes or fewer also keeps the flute's <a href="#reverb">reverb</a>.</p>
+<p>A tune can be up to {{ tune_rules.max_bytes }} bytes: 2 for the header, 1 for the end and up to {{ tune_rules.max_bytes - 3 }} for notes. A tune of {{ tune_rules.reverb_max_tune }} bytes or fewer also keeps the flute's <a href="#reverb">reverb</a>.</p>
+
+<h2>Note lengths</h2>
+<p>The original tune is five 16th notes and a dotted half, which makes 8 ticks a 16th note. The editor names lengths that way:</p>
+<div class="tbl-wrap"><table class="tbl">
+<thead><tr><th>Ticks</th><th>Note</th><th>Dotted</th></tr></thead>
+<tbody>
+<tr><td>4</td><td>32nd</td><td>6</td></tr>
+<tr><td>8</td><td>16th</td><td>12</td></tr>
+<tr><td>16</td><td>8th</td><td>24</td></tr>
+<tr><td>32</td><td>Quarter</td><td>48</td></tr>
+<tr><td>64</td><td>Half</td><td>96</td></tr>
+<tr><td>127</td><td>Whole (128 would be exact; 127 is the longest length)</td><td>–</td></tr>
+</tbody></table></div>
+<p>Any other length plays fine. The editor shows it as tied values, for example 40 = quarter + 16th.</p>
 
 <h2>Worked example</h2>
 <p>The original flute tune, one row per byte, using the file offsets in a ROM with no copier header.</p>
@@ -119,8 +133,8 @@
 <h2>Patching by hand</h2>
 <p>With a hex editor and a copy of your ROM:</p>
 <ul>
-<li><strong>Tune:</strong> write its bytes at <code>0xD1750</code>. It can be up to 45 bytes, ending at <code>0xD177C</code>.</li>
-<li><strong>Tune of 21 bytes or fewer:</strong> write the reverb, built as described below, at <code>0xD1765</code>, and set <code>0xD0C60</code> to <code>$3E</code>.</li>
+<li><strong>Tune:</strong> write its bytes at <code>0xD1750</code>. It can be up to {{ tune_rules.max_bytes }} bytes, ending at <code>0xD177C</code>.</li>
+<li><strong>Tune of {{ tune_rules.reverb_max_tune }} bytes or fewer:</strong> write the reverb, built as described below, at <code>0xD1765</code>, and set <code>0xD0C60</code> to <code>$3E</code>.</li>
 <li><strong>Longer tune:</strong> set <code>0xD0C60</code> to <code>$00</code>. There is no reverb, since the tune uses its space.</li>
 <li><strong>Copier header:</strong> if the file has a 512-byte header, add <code>0x200</code> to every offset.</li>
 <li><strong>Check first:</strong> <code>0xD0BF4</code> should hold <code>$A0 $23</code>, <code>0xD0C4A</code> should hold <code>$B5 $23</code>, and <code>0xD0C60</code> should hold <code>$3E</code> or <code>$00</code>. If not, the ROM is a different version and the offsets above do not apply.</li>
@@ -136,7 +150,7 @@ reverb   E0 0D <b>04 00 A8</b> 08 <b>28</b> AB B0 B2 B7 B2 60 B4 08 <b>1E</b> AB
 <li><strong>Delay:</strong> <code>$04 $00 $A8</code> goes straight after the header. It is a 4-tick note at volume <code>$00</code>, so it is silent and only pushes everything after it back by 4 ticks.</li>
 <li><strong>Volumes:</strong> every volume byte is lowered by 30 (<code>$1E</code>), but never below half, rounded up. A rest (<code>$00</code>) stays silent.</li>
 <li><strong>Everything else</strong> is copied unchanged: lengths, pitches and the final <code>$00</code>.</li>
-<li><strong>Size:</strong> the reverb is always 3 bytes longer than the tune. A 21-byte tune's reverb is 24 bytes, which fills the reverb's space exactly.</li>
+<li><strong>Size:</strong> the reverb is always 3 bytes longer than the tune. A {{ tune_rules.reverb_max_tune }}-byte tune's reverb is {{ tune_rules.reverb_max_tune + 3 }} bytes, which fills the reverb's space exactly.</li>
 </ul>
 <div class="tbl-wrap"><table class="tbl">
 <thead><tr><th>Tune volume</th><th>Reverb volume</th></tr></thead>
@@ -148,7 +162,7 @@ reverb   E0 0D <b>04 00 A8</b> 08 <b>28</b> AB B0 B2 B7 B2 60 B4 08 <b>1E</b> AB
 <tr><td>1 (<code>$01</code>)</td><td>1 (<code>$01</code>)</td></tr>
 <tr><td>0 (<code>$00</code>), a rest</td><td>0 (<code>$00</code>)</td></tr>
 </tbody></table></div>
-<p>A tune longer than 21 bytes runs on into the reverb's space, so it has no reverb. Record and IPS patches set the accompaniment byte at <code>0xD0C60</code> to <code>$00</code>, and the game plays only the tune. Patching a shorter tune later sets it back to <code>$3E</code>. The editor shows a "No reverb" tag for these tunes.</p>
+<p>A tune longer than {{ tune_rules.reverb_max_tune }} bytes runs on into the reverb's space, so it has no reverb. Record and IPS patches set the accompaniment byte at <code>0xD0C60</code> to <code>$00</code>, and the game plays only the tune. Patching a shorter tune later sets it back to <code>$3E</code>. The editor shows a "No reverb" tag for these tunes.</p>
 <p>The editor plays only the tune, without the reverb, so a patched ROM sounds a little fuller than the editor.</p>
 </main>
 </div>

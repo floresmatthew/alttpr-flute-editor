@@ -72,3 +72,16 @@
 @media (prefers-reduced-motion:reduce){.rvtag .tip{transition:none}}
 /* the rest chip shows the rest symbol */
 .chip svg{display:block;margin:0 auto;fill:currentColor}
+/* admins: playback speed slider */
+.speedbox{gap:12px;padding:8px 0 0}
+.speedbox input[type=range]{flex:1 1 200px;max-width:320px;accent-color:var(--accent)}
+#totalBytes.over{color:var(--danger);font-weight:600}
+/* Length buttons: note icon and name, then the Dotted switch */
+.chip.ic{display:inline-flex;align-items:center;gap:6px;padding:0 12px}
+.chip.ic svg{display:block;flex:none}
+.chipsep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+.chip:disabled{opacity:.45;cursor:not-allowed}
+.durname{min-width:9em}
+/* the Length buttons get their own line, lined up under the number box */
+#chips{flex-basis:100%;padding-left:76px}
+@media (max-width:700px){#chips{padding-left:0}}

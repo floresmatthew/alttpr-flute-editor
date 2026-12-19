@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}LttP Flute Library{% endblock %} · LttP Flute Library</title>
-<script src="/static/theme.js"></script>
+<title>LttP Flute Library{% if self.title() %} · {% block title %}{% endblock %}{% endif %}</title>
+<script src="{{ asset('theme.js') }}"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/site.css">
+<link rel="stylesheet" href="{{ asset('site.css') }}">
 {% block head %}{% endblock %}
 </head>
 <body data-page="{{ page|default('') }}">
@@ -53,8 +53,9 @@
 
 {% block content %}{% endblock %}
 
-<script src="/static/core.js"></script>
-<script src="/static/site.js"></script>
+<script type="application/json" id="tuneRules">{{ tune_rules|tojson }}</script>
+<script src="{{ asset('core.js') }}"></script>
+<script src="{{ asset('site.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
