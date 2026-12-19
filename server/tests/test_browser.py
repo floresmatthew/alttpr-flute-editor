@@ -127,6 +127,22 @@ def test_share_links_carry_45_byte_tunes(open_as):
     assert page.input_value("#hex") == LONG
 
 
+
+def test_copy_link_sits_with_the_play_controls_and_copies_the_tune(open_as):
+    page = open_as()
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto("/?t=" + LONG.replace(" ", ""))
+    assert page.locator("#share").is_visible()   # no need to open Details
+    page.click("#share")
+    page.wait_for_function("navigator.clipboard.readText().then(t => t.includes('?t='))")
+    link = page.evaluate("navigator.clipboard.readText()")
+    assert link.endswith("/?t=" + LONG.replace(" ", ""))
+    page.click("#detailsBtn")
+    assert [page.locator(b).text_content() for b in ("#load", "#copy", "#hexClear", "#reset")] == ["Load", "Copy", "Clear", "Reset"]
+    page.fill("#hex", "E0 0D 08 46 B0 00"); page.click("#load")
+    page.click("#reset")                                   # back to the game's own tune
+    assert page.input_value("#hex") == ORIG
+
 # ---- Record -----------------------------------------------------------
 def test_record_a_short_tune_keeps_the_reverb(open_as):
     page = open_as()
@@ -226,7 +242,9 @@ def test_only_admins_get_the_speed_slider(open_as):
     assert page.locator("#speedBox").is_hidden()
     page.click("#speedBtn")
     assert page.locator("#speedBox").is_visible()
-    before = page.locator("#total").text_content()       # 12 notes, 21 bytes, about 3.8 s at 12 ms
+    assert page.evaluate("FluteCore.msTick()") == 8.5     # the default
+    assert page.locator("#total").text_content().startswith("12 notes · about 2.3 s")   # 272 ticks
+    before = page.locator("#total").text_content()
     page.locator("#speed").fill("6")
     assert page.locator("#speedOut").text_content() == "6 ms per tick"
     assert page.locator("#total").text_content() != before
@@ -234,7 +252,8 @@ def test_only_admins_get_the_speed_slider(open_as):
     assert page.evaluate("FluteCore.msTick()") == 6
     page.click("#speedBtn")
     page.click("#speedReset")
-    assert page.evaluate("FluteCore.msTick()") == 12
+    assert page.evaluate("FluteCore.msTick()") == 8.5
+    assert page.locator("#speedReset").text_content() == "Reset to 8.5"
 
 
 # ---- note values: Length buttons and the staff ----------------------------

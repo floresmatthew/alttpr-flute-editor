@@ -75,13 +75,25 @@
 /* admins: playback speed slider */
 .speedbox{gap:12px;padding:8px 0 0}
 .speedbox input[type=range]{flex:1 1 200px;max-width:320px;accent-color:var(--accent)}
-#totalBytes.over{color:var(--danger);font-weight:600}
 /* Length buttons: note icon and name, then the Dotted switch */
 .chip.ic{display:inline-flex;align-items:center;gap:6px;padding:0 12px}
 .chip.ic svg{display:block;flex:none}
 .chipsep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
 .chip:disabled{opacity:.45;cursor:not-allowed}
 .durname{min-width:9em}
-/* the Length buttons get their own line, lined up under the number box */
-#chips{flex-basis:100%;padding-left:76px}
-@media (max-width:700px){#chips{padding-left:0}}
+/* the Length and Volume buttons get their own line, lined up under the number box */
+#chips,#vchips{flex-basis:100%;padding-left:76px}
+@media (max-width:700px){#chips,#vchips{padding-left:0}}
+/* the tune's header at the top of the staff card: title box, or title, author and stars */
+.tunehead{display:flex;flex-direction:column;gap:8px;padding-bottom:14px;border-bottom:1px solid var(--line2)}
+.tunehead[hidden]{display:none}
+.tunehead .tunetitle{font-size:20px;font-weight:700}
+.tunehead .edith{margin:0;font-size:16px}
+/* bytes used, then notes and length, by the transport */
+.facts{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:13px;color:var(--muted);line-height:1.35}
+.facts b{color:var(--ink);font-weight:600}
+.facts b.over{color:var(--danger)}
+/* the No reverb tag sits at the right edge, so its tooltip opens leftward */
+.facts .rvtag .tip{left:auto;right:-8px;transform:none}
+.facts .rvtag .tip::before{left:auto;right:24px;transform:none}
+#share .ico{vertical-align:-2px;margin-right:6px}

@@ -111,7 +111,7 @@ The flute's accompaniment byte (`0xD0C60`, `3E`) makes the game play SFX2 `$3E` 
 - **Selected-note controls:** flat and sharp (±1 semitone), octave down and up, Delete, Length input, Volume input.
 - **Length buttons:** note values with icons: 32nd (4), 16th (8), 8th (16), quarter (32), half (64), whole (127), plus a Dotted switch (×1.5; off for whole). 8 ticks = a 16th, from the original tune (five 16ths and a dotted half in 17/16). A readout names the current length, and lengths that are not a plain, dotted or double-dotted value show as tied values (40 = quarter + 16th). `noteValue()` in `core.js` does the naming.
 - **Staff symbols:** each note and rest is drawn by its value: open heads for half and whole, no stem on a whole, flags for 8th and shorter, dots for dotted values; rests from whole (hangs from the fourth line) to 32nd. A tied length is drawn as the longest value that fits.
-- **Playback speed (admins only):** a Speed link by the transport opens a slider, 4–24 ms per tick (default 12), kept in that browser's local storage.
+- **Playback speed (admins only):** a Speed link by the transport opens a slider, 4–24 ms per tick (default 8.5), kept in that browser's local storage.
 - **Volume buttons:**
   - **Values:** Rest (volume 0), 40, 70, 100. Volume 1 is just quiet, not a rest.
   - **Range:** 0–127 (`$7F`); 70 (`$46`) is the original's main volume.
@@ -122,11 +122,11 @@ The flute's accompaniment byte (`0xD0C60`, `3E`) makes the game play SFX2 `$3E` 
   - **Delete:** removes the selected note.
   - **Enter:** plays the selected note.
   - **Space:** plays the whole tune.
-- **Playback:** Play and Stop use a synthesized tone at a fixed 12 ms per tick. Note lengths are correct relative to each other, but absolute speed is approximate.
+- **Playback:** Play and pause use a synthesized tone at 8.5 ms per tick, measured against the game by ear. Note lengths are correct relative to each other.
 
 ### 3.2 Byte bar
 - **Readout:** "N of 45 bytes used", the bytes still free (or how far over), and the hex cells colored by role (header/end, length, volume, pitch).
-- **Actions:** Copy hex, Copy link, Patch ROM…, and Load bytes (paste box with Load, Clear and Restore original).
+- **Actions:** Record, Copy link and IPS patch sit with the play controls; the hex box has Load, Copy, Clear and Reset (puts back the original flute tune).
 - **Mobile (≤ 700 px):** the bar collapses to one row with a "Bytes and patch" toggle. When open it scrolls on its own, up to 55% of the screen height.
 
 ### 3.3 Share links
@@ -312,7 +312,7 @@ Each layer calls only the one below it: `web` never touches `data`. `tests/test_
 ---
 
 ## 8. Known limits
-- **Tick length:** the real duration of a tick is not measured, so playback speed is approximate.
+- **Tick length:** 8.5 ms per tick was matched to the game by ear, not measured from the engine's timer.
 - **ROM coverage:** only the US ROM layout is supported and checked.
 - **Schema changes:** the app creates missing tables but does not migrate existing ones. The one change so far, widening the `tracks_byte_len` check from 21 to 45, is done by hand in `init_schema` (Postgres only). The next one should bring in a migration tool, for example Alembic.
 - **Rejected tunes:** a rejected tune's hex stays reserved, so it cannot be resubmitted.
@@ -321,8 +321,7 @@ Each layer calls only the one below it: `web` never touches `data`. `tests/test_
 
 ## 9. Possible next steps
 1. **Randomizer integration:** add a flute tune option to a randomizer branch, passed as the share-link hex string.
-2. **Faster playback:** the staff plays a little slower than the game, which makes it hard to judge how a tune will sound. Measure the real tick length (see §8) and speed playback up to match.
-3. **The long flute track:** find the longer tune that plays when you activate the flute, and let the editor compose it. E2 in §10 lists the likely entries, SFX1 `$17` and `$18`, which still need confirming.
+2. **The long flute track:** find the longer tune that plays when you activate the flute, and let the editor compose it. E2 in §10 lists the likely entries, SFX1 `$17` and `$18`, which still need confirming.
 
 ---
 

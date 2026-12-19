@@ -7,7 +7,7 @@ var RULES=JSON.parse(document.getElementById('tuneRules').textContent);
 var BUDGET=RULES.max_bytes, REVERB_MAX_TUNE=RULES.reverb_max_tune;   /* past REVERB_MAX_TUNE bytes a tune has no reverb */
 var P_LO=RULES.pitch_lo, P_HI=RULES.pitch_hi;     /* the pitches the staff supports */
 var NOTE_LO=RULES.note_lo, NOTE_HI=RULES.note_hi; /* what the engine reads as a note */
-var BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK_DEFAULT=12;
+var BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK_DEFAULT=8.5;   /* measured against the game */
 /* Milliseconds per tick for playback. Admins can tune it with the editor's speed slider; the
    choice is kept in this browser and used on every page. */
 var MS_TICK=MS_TICK_DEFAULT;

@@ -113,7 +113,7 @@ function render(){
   document.querySelectorAll('.rvtag').forEach(function(t){t.hidden=!noRvb});
   if(!(hexDirty&&document.activeElement===$('hex'))){$('hex').value=currentHex();hexDirty=false}
   var secs=notes.reduce(function(a,n){return a+n.dur},0)*C.msTick()/1000;
-  $('total').textContent=notes.length+(notes.length===1?' note':' notes')+' · about '+secs.toFixed(1)+' s · ';
+  $('total').textContent=notes.length+(notes.length===1?' note':' notes')+' · about '+secs.toFixed(1)+' s';
   var tb=$('totalBytes');tb.textContent=total+' of '+BUDGET+' bytes'+(over?' · '+(total-BUDGET)+' over':'');tb.className=over?'over':'';
   syncControls();
   var hx=currentHex();listeners.forEach(function(fn){fn(hx,over,notes.length)});
@@ -324,7 +324,7 @@ document.addEventListener('keydown',function(e){
 /* Admins only: playback speed in ms per tick, shown when they open it from the transport bar. */
 if($('speedBtn')){
   var sp=$('speed'),out=$('speedOut');
-  function paintSpeed(){var ms=C.msTick();sp.value=ms;out.textContent=ms+' ms per tick';$('speedReset').disabled=ms===C.MS_TICK_DEFAULT}
+  function paintSpeed(){var ms=C.msTick();sp.value=ms;out.textContent=ms+' ms per tick';$('speedReset').disabled=ms===C.MS_TICK_DEFAULT;$('speedReset').textContent='Reset to '+C.MS_TICK_DEFAULT}
   $('speedBtn').onclick=function(){var b=$('speedBox'),open=b.hidden;b.hidden=!open;this.setAttribute('aria-expanded',String(open));this.textContent=open?'Hide speed':'Speed'};
   sp.oninput=function(){C.setMsTick(parseFloat(sp.value));paintSpeed();render()};
   $('speedReset').onclick=function(){C.setMsTick(C.MS_TICK_DEFAULT);paintSpeed();render()};

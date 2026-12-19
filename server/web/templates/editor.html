@@ -29,45 +29,45 @@
 </aside>
 
 <main>
-  {# Only one of these shows: the share box for a new tune, the bar for one already submitted.
-     editor-page.js picks which as the staff changes. #}
-  <form class="card accent" id="shareBox" method="post" action="/submit" aria-labelledby="shareH"
-        data-can-submit="{{ '1' if actor and actor.can('track.submit') else '0' }}" data-me="{{ actor.id if actor else '' }}">
-    {{ ui.csrf() }}
-    <input type="hidden" name="hex" id="submitHex">
-    <h2 id="shareH">Create a tune</h2>
-    <div class="row end">
-      <div class="field" style="flex:1 1 280px"><input class="input" id="title" name="title" type="text" maxlength="60" placeholder="Title" aria-label="Title" required></div>
-      <button id="submit" type="submit" class="btn primary"{% if not (actor and actor.can('track.submit')) %} disabled{% endif %}>Submit for review</button>
-    </div>
-    <p class="hint" id="submitHint"{% if actor and actor.can('track.submit') %} hidden{% endif %}>
-      {% if not actor %}<a href="/auth/login">Sign in with Discord</a> to submit. A moderator approves every tune before it shows in the library.
-      {% elif not actor.can('track.submit') %}Your account cannot submit tunes right now.{% endif %}
-    </p>
-  </form>
-  <section class="card" id="libBox" aria-label="This tune" hidden>
-    <div class="row">
-      <div style="flex:1 1 320px;display:flex;flex-direction:column;gap:2px">
-        <span class="eyebrow" id="libEyebrow">In the library</span>
-        <span style="font-size:17px;font-weight:700"><span id="libTitle"></span> <span class="small muted" id="libMeta" style="font-weight:400"></span></span>
-        <div id="libRating"></div>
-        <span class="hint" id="libHint"></span>
-      </div>
-      <button type="button" class="btn" id="editBtn" hidden>Edit</button>
-    </div>
-  </section>
-  {# Editing an existing tune: the staff and this title change that tune until Save or Cancel. #}
-  <form class="card accent" id="editBox" aria-labelledby="editH" hidden>
-    <h2 id="editH">Editing your tune</h2>
-    <div class="row end">
-      <div class="field" style="flex:1 1 280px"><input class="input" id="editTitle" type="text" maxlength="60" placeholder="Title" aria-label="Title" required></div>
-      <button type="button" class="btn" id="editCancel">Cancel</button>
-      <button type="submit" class="btn primary" id="editSave">Save changes</button>
-    </div>
-    <p class="hint" id="editHint">Change the notes on the staff and the title here, then Save. Cancel puts the tune back as it was.</p>
-  </form>
-
   <section class="card" aria-labelledby="edH">
+      {# The tune's header, at the top of the staff card. Only one of these shows: the title box for a
+         new tune, the title, author and stars for one already submitted, or the edit box while
+         editing. editor-page.js picks which as the staff changes. #}
+    <form class="tunehead" id="shareBox" method="post" action="/submit" aria-labelledby="shareH"
+          data-can-submit="{{ '1' if actor and actor.can('track.submit') else '0' }}" data-me="{{ actor.id if actor else '' }}">
+      {{ ui.csrf() }}
+      <input type="hidden" name="hex" id="submitHex">
+      <h2 id="shareH" class="vh">Create a tune</h2>
+      <div class="row end">
+        <div class="field" style="flex:1 1 280px"><input class="input" id="title" name="title" type="text" maxlength="60" placeholder="Title" aria-label="Title" required></div>
+        <button id="submit" type="submit" class="btn primary"{% if not (actor and actor.can('track.submit')) %} disabled{% endif %}>Submit for review</button>
+      </div>
+      <p class="hint" id="submitHint"{% if actor and actor.can('track.submit') %} hidden{% endif %}>
+        {% if not actor %}<a href="/auth/login">Sign in with Discord</a> to submit. A moderator approves every tune before it shows in the library.
+        {% elif not actor.can('track.submit') %}Your account cannot submit tunes right now.{% endif %}
+      </p>
+    </form>
+    <section class="tunehead" id="libBox" aria-label="This tune" hidden>
+      <div class="row">
+        <div style="flex:1 1 320px;display:flex;flex-direction:column;gap:2px">
+          <span class="eyebrow" id="libEyebrow">In the library</span>
+          <span class="tunetitle"><span id="libTitle"></span> <span class="small muted" id="libMeta" style="font-weight:400"></span></span>
+          <div id="libRating"></div>
+          <span class="hint" id="libHint"></span>
+        </div>
+        <button type="button" class="btn" id="editBtn" hidden>Edit</button>
+      </div>
+    </section>
+    {# Editing an existing tune: the staff and this title change that tune until Save or Cancel. #}
+    <form class="tunehead" id="editBox" aria-labelledby="editH" hidden>
+      <h2 id="editH" class="edith">Editing your tune</h2>
+      <div class="row end">
+        <div class="field" style="flex:1 1 280px"><input class="input" id="editTitle" type="text" maxlength="60" placeholder="Title" aria-label="Title" required></div>
+        <button type="button" class="btn" id="editCancel">Cancel</button>
+        <button type="submit" class="btn primary" id="editSave">Save changes</button>
+      </div>
+      <p class="hint" id="editHint">Change the notes on the staff and the title here, then Save. Cancel puts the tune back as it was.</p>
+    </form>
     <div class="row">
       <h1 id="edH" class="vh">Editor</h1>
       {# One joined transport bar. Each key's tooltip shows on hover and keyboard focus;
@@ -77,18 +77,19 @@
         <span class="tw"><button id="patch" type="button" class="key rec" aria-label="Record: write this tune into your own ROM file"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/></svg></button><span class="tip" aria-hidden="true">Record: write this tune into your own ROM</span></span>
         <span class="tw"><button id="eject" type="button" class="key eject" aria-label="Eject: clear the staff"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 4l7 8H4z"/><rect x="4" y="14.5" width="14" height="3" rx=".5"/></svg></button><span class="tip" aria-hidden="true">Eject: clear the staff</span></span>
       </div>
-      <span class="small muted grow"><span id="total"></span><span id="totalBytes"></span> <span class="rvtag" tabindex="0" aria-describedby="rvTip1" hidden><span class="pill">No reverb</span><span class="tip" id="rvTip1" role="tooltip">Up to {{ tune_rules.reverb_max_tune }} bytes, the flute&rsquo;s reverb plays as an accompaniment. Longer tunes use that effect&rsquo;s space, eliminating the reverb.</span></span></span>
+      <span class="grow"></span>
+      <span class="facts"><span><b id="totalBytes"></b> <span class="rvtag" tabindex="0" aria-describedby="rvTip1" hidden><span class="pill">No reverb</span><span class="tip" id="rvTip1" role="tooltip">Up to {{ tune_rules.reverb_max_tune }} bytes, the flute&rsquo;s reverb plays as an accompaniment. Longer tunes use that effect&rsquo;s space, eliminating the reverb.</span></span></span><span id="total"></span></span>
       {% if is_admin %}<button type="button" class="linkbtn small" id="speedBtn" aria-expanded="false" aria-controls="speedBox">Speed</button>{% endif %}
+      <button id="share" type="button" class="btn" title="Copy a link to this tune"><svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Copy link</button>
       <a id="ips" class="btn" href="#" title="Download an .ips patch of this tune (unheadered US ROM)" hidden>IPS patch</a>
       <input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden>
     </div>
     {% if is_admin %}
     <div class="row speedbox" id="speedBox" hidden>
       <label for="speed" class="lbl">Playback speed</label>
-      <input type="range" id="speed" min="4" max="24" step="0.25" value="12">
+      <input type="range" id="speed" min="4" max="24" step="0.25" value="8.5">
       <output id="speedOut" for="speed" class="small muted"></output>
-      <button type="button" class="btn" id="speedReset">Reset to 12</button>
-      <span class="small muted">Admins only. Kept in this browser; slide left for faster.</span>
+      <button type="button" class="btn" id="speedReset">Reset</button>
     </div>
     {% endif %}
     <noscript><p class="notice">The staff editor needs JavaScript. The library, review and user pages work without it.</p></noscript>
@@ -139,14 +140,11 @@
       <div class="row">
         <input class="input mono" id="hex" type="text" spellcheck="false" autocomplete="off" style="flex:1 1 360px" aria-describedby="hexHint">
         <button id="load" type="button" class="btn dark">Load</button>
+        <button id="copy" type="button" class="btn" title="Copy the hex">Copy</button>
         <button id="hexClear" type="button" class="btn">Clear</button>
+        <button id="reset" type="button" class="btn" title="Put back the original flute tune">Reset</button>
       </div>
       <p class="hint" id="hexHint">Type or paste bytes, then Load. Esc puts back the tune on the staff. The box updates as you edit on the staff.</p>
-      <div class="row">
-        <button id="copy" type="button" class="btn">Copy hex</button>
-        <button id="share" type="button" class="btn">Copy link</button>
-        <button id="reset" type="button" class="btn">Restore original</button>
-      </div>
       <div class="cells" id="cells"></div>
       <div class="legend">
         <span style="--c:var(--muted)">Instrument, end</span><span style="--c:var(--len)">Length</span><span style="--c:var(--vol)">Volume</span><span style="--c:var(--note)">Note</span><span class="free">Free</span>
