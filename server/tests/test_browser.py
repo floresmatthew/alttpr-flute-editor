@@ -52,8 +52,8 @@ def open_as(site, browser):
     """open_as("alice") -> a page signed in as Alice (None for signed out)."""
     contexts = []
 
-    def make(who=None):
-        ctx = browser.new_context(base_url=site, accept_downloads=True)
+    def make(who=None, **opts):
+        ctx = browser.new_context(base_url=site, accept_downloads=True, **opts)
         contexts.append(ctx)
         if who:
             assert ctx.request.get("/dev?as=%s" % who).ok
@@ -295,3 +295,100 @@ def test_the_staff_draws_notes_and_rests_by_length(open_as):
     # the original tune: five 16ths and a dotted half, twice
     load(page, ORIG)
     assert staff_values(page) == (["note:16th"] * 5 + ["note:Dotted half"]) * 2
+
+
+# ---- library -------------------------------------------------------------
+def titles(page):
+    return [t.strip() for t in page.locator("tbody .c-tune a").all_text_contents()]
+
+
+def test_library_sort_applies_at_once(open_as):
+    page = open_as()
+    page.goto("/library?q=a")
+    page.select_option("#sort", "top")
+    page.wait_for_url("**/library?q=a&sort=top")
+    assert titles(page)[0] == "Quarter star"                        # the only rated one comes first
+    assert page.locator("form[role=search] button").count() == 0    # no Search button
+
+
+def test_library_search_updates_as_you_type(open_as):
+    page = open_as("alice")
+    page.goto("/library")
+    page.evaluate("window.stillHere = true")                        # gone if the page reloads
+    page.locator("#q").press_sequentially("bob", delay=30)          # matches the author
+    page.wait_for_url("**/library?q=bob")
+    assert sorted(titles(page)) == ["Quarter star"]
+    assert page.evaluate("document.activeElement.id") == "q"        # still typing in the box
+    page.fill("#q", "low")                                          # matches a title
+    page.wait_for_url("**/library?q=low")
+    assert titles(page) == ["Low hum"]
+    assert page.locator("#libStatus").text_content() == "1 tune found"
+    assert page.locator("#libTabs a", has_text="My tunes").get_attribute("href") == "/library?q=low&scope=mine"
+    page.click("#libClear a")                                       # Clear search puts the whole list back
+    page.wait_for_url("**/library")
+    assert len(titles(page)) >= 3 and page.input_value("#q") == ""
+    assert page.evaluate("window.stillHere") is True                # never a full page load
+    page.locator("tbody [data-copy]").first.wait_for(state="visible")   # the swapped-in buttons work
+
+
+def test_library_more_menu_deletes_after_opening(open_as):
+    page = open_as("alice")
+    r = page.request.post("/api/tracks", data=json.dumps({"title": "Throwaway", "hex": "E0 0D 08 46 C0 BE 00"}),
+                          headers=dict(H, **{"Content-Type": "application/json"}))
+    assert r.ok, r.text()
+    page.goto("/library?scope=mine")
+    row = page.locator("tr", has_text="Throwaway")
+    item = row.get_by_role("button", name="Delete tune")
+    assert not item.is_visible()
+    row.locator("details.more summary").click()
+    assert item.is_visible()
+    page.mouse.click(5, 5)                                       # an outside click closes it
+    assert not item.is_visible()
+    row.locator("details.more summary").click()
+    page.keyboard.press("Escape")
+    assert not item.is_visible()
+    row.locator("details.more summary").click()
+    with page.expect_navigation():
+        item.click()
+    assert page.locator("tr", has_text="Throwaway").count() == 0
+    assert 'Deleted "Throwaway"' in page.content()
+
+
+def test_library_on_a_phone_is_cards(open_as):
+    page = open_as("alice", viewport={"width": 390, "height": 800})
+    page.goto("/library")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390   # nothing hangs off the side
+    row = page.locator("tbody tr").first
+    box = row.bounding_box()
+    assert box["width"] <= 390
+    for part in (".c-tune", ".c-rating", ".c-acts", ".c-date"):
+        b = row.locator(part).bounding_box()
+        assert b["x"] >= box["x"] and b["x"] + b["width"] <= box["x"] + box["width"] + 1, part
+    assert row.locator(".c-author").evaluate("e => getComputedStyle(e, '::before').content") == '"by "'
+    title, author = row.locator(".c-tune a").bounding_box(), row.locator(".c-author").bounding_box()
+    assert 0 <= author["x"] - (title["x"] + title["width"]) <= 16          # "by Bob" right after the title
+    assert abs((author["y"] + author["height"] / 2) - (title["y"] + title["height"] / 2)) <= 4   # on its line
+    acts = row.locator(".acts .btn")
+    assert len({round(acts.nth(i).bounding_box()["y"]) for i in range(acts.count())}) == 1   # buttons on one line
+    assert page.locator("thead").bounding_box()["height"] <= 1
+
+
+def test_library_menu_edit_opens_the_editor_editing(open_as):
+    page = open_as("alice")
+    page.goto("/library")
+    mine, bobs = page.locator("tr", has_text="Low hum"), page.locator("tr", has_text="Quarter star")
+    assert bobs.locator("details.more").count() == 0               # nothing in it for Alice
+    mine.locator("details.more summary").click()
+    items = mine.locator(".menu a, .menu button")
+    assert [items.nth(i).text_content().strip() for i in range(items.count())] == ["Edit tune", "Delete tune"]
+    items.first.click()
+    page.locator("#editBox").wait_for(state="visible")
+    assert page.input_value("#editTitle") == "Low hum"
+    assert "edit=1" not in page.url and "t=" in page.url           # a reload does not start editing again
+
+
+def test_edit_flag_is_ignored_for_someone_elses_tune(open_as):
+    page = open_as("alice")
+    page.goto("/?t=E00D1046A4A200&edit=1")                          # Bob's Quarter star
+    page.locator("#libBox").wait_for(state="visible")
+    assert page.locator("#editBox").is_hidden() and "edit=1" not in page.url

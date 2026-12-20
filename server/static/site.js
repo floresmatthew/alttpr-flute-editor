@@ -1,6 +1,7 @@
 /* Small touches shared by every page. The pages work without it.
    - Light/Dark button (the choice is saved in this browser; theme.js applies it before the page draws)
-   - closes the Help menu on an outside click or Esc
+   - closes the Help menu and "..." menus on an outside click or Esc
+   - the library's search updates the list as you type, and as soon as Sort changes
    - [data-play="<hex>"] buttons play a tune, then pause and resume it; [data-copy="<text>"] buttons copy text
    - FluteStars: the rating block (stars plus average); rates through the API without a reload */
 (function(){
@@ -35,6 +36,50 @@ var help=document.querySelector('.nav details');
 if(help){
   document.addEventListener('click',function(e){if(help.open&&!help.contains(e.target))help.open=false});
   help.addEventListener('keydown',function(e){if(e.key==='Escape'){help.open=false;help.querySelector('summary').focus()}});
+}
+
+/* "..." menus in the tune lists: one open at a time, closed by an outside click or Esc. */
+document.addEventListener('click',function(e){
+  var open=document.querySelectorAll('details.more[open]');
+  for(var i=0;i<open.length;i++)if(!open[i].contains(e.target))open[i].open=false;
+});
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  var m=e.target.closest&&e.target.closest('details.more[open]');
+  if(m){m.open=false;m.querySelector('summary').focus()}
+});
+/* Library search: the list updates shortly after typing stops, and at once when Sort changes.
+   It fetches the same page for the new address and swaps in its list, tabs and Clear search
+   link, so the cursor stays in the box. If that fails, the form is sent the ordinary way. */
+var live=document.querySelector('form[data-live-search]');
+if(live){
+  var LIVE=['libResults','libTabs','libClear'],liveTimer=0,liveCtl=null,lastUrl=location.pathname+location.search;
+  var liveUrl=function(){
+    var p=new URLSearchParams();
+    new FormData(live).forEach(function(v,k){v=String(v).trim();if(v&&!(k==='sort'&&v==='new'))p.set(k,v)});
+    var qs=p.toString();return live.getAttribute('action')+(qs?'?'+qs:'');
+  };
+  var refresh=function(){
+    var url=liveUrl();if(url===lastUrl)return;lastUrl=url;
+    if(liveCtl)liveCtl.abort();liveCtl=window.AbortController?new AbortController():null;
+    var res=$('libResults');if(res)res.classList.add('loading');
+    fetch(url,{credentials:'same-origin',signal:liveCtl&&liveCtl.signal}).then(function(r){
+      if(!r.ok)throw new Error('Search failed');return r.text();
+    }).then(function(html){
+      var doc=new DOMParser().parseFromString(html,'text/html');
+      LIVE.forEach(function(id){var a=$(id),b=doc.getElementById(id);if(a&&b)a.replaceWith(b)});
+      Array.prototype.forEach.call(document.querySelectorAll('#libResults [data-needs-js]'),function(el){el.hidden=false});
+      history.replaceState(history.state,'',url);
+      var c=$('libCount');if($('libStatus')&&c)$('libStatus').textContent=c.textContent;
+    }).catch(function(err){if(!err||err.name!=='AbortError')live.submit()});
+  };
+  live.addEventListener('input',function(e){if(e.target.name==='q'){clearTimeout(liveTimer);liveTimer=setTimeout(refresh,300)}});
+  live.addEventListener('change',function(e){if(e.target.name==='sort'){clearTimeout(liveTimer);refresh()}});
+  live.addEventListener('submit',function(e){e.preventDefault();clearTimeout(liveTimer);refresh()});
+  live.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('#libClear a');if(!a)return;
+    e.preventDefault();live.elements.q.value='';refresh();live.elements.q.focus();
+  });
 }
 
 /* Play/pause. One tune plays at a time: starting another (or the editor's Play) stops this one. */

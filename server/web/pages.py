@@ -39,6 +39,7 @@ def page_url(page, **extra):
     args = request.args.to_dict()
     args.update({k: v for k, v in extra.items() if v is not None})
     args["page"] = page
+    args.update(request.view_args or {})
     return url_for(request.endpoint, **{k: v for k, v in args.items() if v not in ("", None)})
 
 
@@ -134,6 +135,22 @@ def library():
     res = services().tracks.list(a, scope, sort, q, PAGE_SIZE, (page - 1) * PAGE_SIZE)
     return render_template("library.html", page="library", tracks=res["tracks"], pager=pager(res["total"], page),
                            q=q, sort=sort, scope=scope, here=request.full_path.rstrip("?"))
+
+
+@bp.get("/user/<username>")
+def user_page(username):
+    """One person's approved tunes. Same list as the library, without the author column."""
+    a = actor()
+    person = services().users.profile(username)
+    if person["username"] != username:   # one address per person: /user/Alice -> /user/alice
+        return redirect(url_for("pages.user_page", username=person["username"], **request.args.to_dict()), 301)
+    q = request.args.get("q", "").strip()[:60]
+    sort = request.args.get("sort", "new")
+    sort = sort if sort in ("new", "top", "most") else "new"
+    page = page_number()
+    res = services().tracks.list(a, "user", sort, q, PAGE_SIZE, (page - 1) * PAGE_SIZE, user_id=person["id"])
+    return render_template("library.html", page="library", tracks=res["tracks"], pager=pager(res["total"], page),
+                           q=q, sort=sort, scope="user", person=person, here=request.full_path.rstrip("?"))
 
 
 @bp.post("/tracks/<int:track_id>/rate")

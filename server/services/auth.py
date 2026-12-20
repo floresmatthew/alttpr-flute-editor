@@ -1,4 +1,5 @@
 """Who is signed in, and signing in with Discord."""
+import re
 from dataclasses import dataclass, field
 from urllib.parse import urlencode
 
@@ -30,7 +31,7 @@ def can(actor, permission):
 
 
 def discord_profile(client_id, client_secret, redirect_uri, code):
-    """Exchange an OAuth code for the Discord user's id and display name."""
+    """Exchange an OAuth code for the Discord user's id, display name and username."""
     tok = requests.post(
         DISCORD_TOKEN,
         data={"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri},
@@ -42,7 +43,16 @@ def discord_profile(client_id, client_secret, redirect_uri, code):
     me = requests.get(DISCORD_ME, headers={"Authorization": "Bearer " + access}, timeout=10)
     me.raise_for_status()
     d = me.json()
-    return int(d["id"]), (d.get("global_name") or d.get("username") or "Discord user")[:80]
+    return int(d["id"]), (d.get("global_name") or d.get("username") or "Discord user")[:80], d.get("username")
+
+
+USERNAME = re.compile(r"[a-z0-9_.]{2,32}")
+
+
+def clean_username(u):
+    """A Discord username as it goes in a URL, or None if it is not one (old-style names)."""
+    u = (u or "").strip().lower()
+    return u if USERNAME.fullmatch(u) else None
 
 
 class AuthService:
@@ -81,8 +91,9 @@ class AuthService:
     def sign_in(self, code):
         """Finish Discord sign-in. Returns the user id, or None if Discord did not confirm the user."""
         try:
-            discord_id, name = self._profile(code)
-            discord_id = int(discord_id)
+            profile = self._profile(code)
+            discord_id, name = int(profile[0]), profile[1]
+            username = clean_username(profile[2] if len(profile) > 2 else None)
         except Exception:
             return None
         for attempt in range(2):
@@ -95,7 +106,7 @@ class AuthService:
                         # Only a brand-new account gets "member". Someone whose member role
                         # was revoked keeps it revoked when they sign in again.
                         roles.grant(uow, user.id, "member", reason="first sign-in")
-                    uow.users.record_login(user, name)
+                    uow.users.record_login(user, name, username)
                     if self._bootstrap is not None and discord_id == self._bootstrap:
                         roles.grant(uow, user.id, "admin", reason="BOOTSTRAP_ADMIN_DISCORD_ID")
                     uow.commit()

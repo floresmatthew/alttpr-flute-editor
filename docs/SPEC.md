@@ -166,7 +166,8 @@ The editor never requires a server. If the API is unreachable, the library card 
 
 ### 4.2 Identity
 - **Login:** Discord OAuth2, authorization code flow, scope `identify`.
-- **Stored:** the Discord user ID and the display name (`global_name`, falling back to the username). The name is refreshed at every login.
+- **Stored:** the Discord user ID, the display name (`global_name`, falling back to the username) and the username. Both are refreshed at every login.
+- **Profile pages:** `/user/<username>` lists that person's approved tunes. The username is Discord's (lowercase, unique). If someone else signs in with a username already on file, the older account loses it. Someone who has not signed in since usernames were stored has no page yet, and their name in the library is not a link.
 - **Not stored:** avatars or Discord tokens.
 
 ### 4.3 Roles and permissions
@@ -203,7 +204,7 @@ The editor never requires a server. If the API is unreachable, the library card 
 
 | Table | Key columns |
 |---|---|
-| `users` | `id`, `discord_id` (bigint, unique), `display_name`, `created_at`, `last_login_at` |
+| `users` | `id`, `discord_id` (bigint, unique), `display_name`, `username` (unique, nullable), `created_at`, `last_login_at` |
 | `roles` | `id`, `name` (unique), `description` |
 | `permissions` | `id`, `name` (unique), `description` |
 | `role_permissions` | (`role_id`, `permission_id`) |
@@ -236,6 +237,13 @@ Every non-GET request must send `X-Requested-With: fetch`.
 | GET | `/healthz` | – | Runs `SELECT 1` |
 
 **Track JSON:** `id, title, author, author_id, hex, status, rating (average or null), ratings (count), my_rating, created`.
+
+**Library page:**
+- **Views:** All tunes and My tunes (signed in), as tabs.
+- **Search and sort:** the list updates shortly after typing stops (300 ms), and at once when Sort changes, without a page reload; the address follows along. There is no Search button. Without JavaScript, Enter in the box sends the form, and a `<noscript>` Search button appears.
+- **Clear search:** shown while a search is active.
+- **Rows:** the title is a link to the editor, and the author links to their profile page. The date reads "3 days ago", with the date as a tooltip. The actions are IPS patch and Copy link. A "…" menu holds Edit tune (it opens the editor already editing, via `/?t=<hex>&edit=1`) and Delete tune, each shown only to people allowed to use it.
+- **Phones:** each tune is a card, with "by Author" right after the title.
 
 **Search:** `q` matches the title or author name, case-insensitive, with `%` and `_` escaped.
 

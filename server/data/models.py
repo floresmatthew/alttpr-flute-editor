@@ -25,9 +25,13 @@ role_permissions = Table(
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (Index("ix_users_username", "username", unique=True),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     discord_id: Mapped[int] = mapped_column(BigInteger, unique=True, nullable=False)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    # The Discord username (unique, lowercase), for /user/<username>. Filled in at sign-in, so it is
+    # empty for someone who has not signed in since it was added.
+    username: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(TS)
 

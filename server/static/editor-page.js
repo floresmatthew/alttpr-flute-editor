@@ -10,6 +10,12 @@ var lastHex=null, timer=0, reqId=0;
 var current=null;   /* the library or submitted tune now on the staff, when it is one */
 var editing=null;   /* while editing: {track, hex, title} as they were when Edit was pressed */
 var EDIT_HINT=$('editHint').textContent;
+/* /?t=<hex>&edit=1 (the library's Edit) starts editing once the tune is looked up, if this person may. */
+var wantEdit=false;try{wantEdit=new URLSearchParams(location.search).get('edit')==='1'}catch(e){}
+function dropEditFlag(){
+  wantEdit=false;
+  try{var u=new URL(location.href);u.searchParams.delete('edit');history.replaceState(history.state,'',u)}catch(e){}
+}
 
 function get(u){return fetch(u,{credentials:'same-origin'}).then(function(r){if(!r.ok)throw new Error('Request failed');return r.json()})}
 
@@ -60,6 +66,7 @@ function lookup(hex){
     if(id!==reqId)return;
     if(!j.submitted)show('new');
     else{j.mine=!!(j.track&&meId!==null&&j.track.author_id===meId);show(j.status==='approved'?'approved':'submitted',j)}
+    if(wantEdit){var go=current&&current.edit;dropEditFlag();if(go)startEdit()}
   },function(){if(id===reqId)show('new')});
 }
 F.onChange(function(hex,over,n){

@@ -30,6 +30,16 @@ class UserService:
                 "all_roles": uow.roles.all_names(),
             }
 
+    def profile(self, username):
+        """The public face of a person, for /user/<username>: {"id", "name", "username", "joined"}.
+        Anyone may look, signed in or not."""
+        with self._db.unit() as uow:
+            u = uow.users.by_username((username or "").lower())
+            if not u:
+                raise not_found()
+            return {"id": u.id, "name": u.display_name, "username": u.username,
+                    "joined": u.created_at.strftime("%Y-%m-%d")}
+
     @staticmethod
     def role_order(names):
         """Roles in the order the page shows them: member, moderator, admin, then any others."""

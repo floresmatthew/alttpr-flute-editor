@@ -21,11 +21,14 @@ CREATE TABLE users (
 	id SERIAL NOT NULL, 
 	discord_id BIGINT NOT NULL, 
 	display_name TEXT NOT NULL, 
+	username TEXT, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	last_login_at TIMESTAMP WITH TIME ZONE, 
 	PRIMARY KEY (id), 
 	UNIQUE (discord_id)
 );
+
+CREATE UNIQUE INDEX ix_users_username ON users (username);
 
 CREATE TABLE role_audit (
 	id SERIAL NOT NULL, 

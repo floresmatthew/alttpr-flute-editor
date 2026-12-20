@@ -47,6 +47,24 @@ def ago(value):
     return d.strftime("%Y-%m-%d")
 
 
+def days_ago(value):
+    """A date ("2026-12-19") -> "today", "yesterday", "3 days ago", "2 weeks ago", "5 months ago"."""
+    try:
+        d = datetime.strptime(value, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return value or ""
+    n = (datetime.now(timezone.utc).date() - d).days
+    if n <= 0:
+        return "today"
+    if n == 1:
+        return "yesterday"
+    for limit, size, unit in ((14, 1, "day"), (60, 7, "week"), (365, 30, "month"), (10**6, 365, "year")):
+        if n < limit:
+            k = n // size
+            return "%d %s%s ago" % (k, unit, "" if k == 1 else "s")
+    return value
+
+
 def init(app):
     @app.before_request
     def load_actor():
@@ -111,3 +129,4 @@ def init(app):
         }
 
     app.jinja_env.filters["ago"] = ago
+    app.jinja_env.filters["days_ago"] = days_ago

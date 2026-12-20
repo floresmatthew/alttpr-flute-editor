@@ -2,7 +2,7 @@
 import time
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, event, select, text
+from sqlalchemy import create_engine, event, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
@@ -61,6 +61,14 @@ def _widen_byte_len_check(conn):
         conn.execute(text("ALTER TABLE tracks ADD CONSTRAINT tracks_byte_len CHECK (%s)" % TRACK_BYTE_LEN_CHECK))
 
 
+def _add_username_column(conn):
+    """A database made before profile pages has no users.username; add it and its index."""
+    cols = {c["name"] for c in inspect(conn).get_columns("users")}
+    if "username" not in cols:
+        conn.execute(text("ALTER TABLE users ADD COLUMN username TEXT"))
+        conn.execute(text("CREATE UNIQUE INDEX ix_users_username ON users (username)"))
+
+
 class Database:
     def __init__(self, url):
         self.engine = create_engine(normalize_db_url(url), pool_pre_ping=True)
@@ -91,6 +99,7 @@ class Database:
                         conn.execute(text("SELECT pg_advisory_xact_lock(7311)"))
                     Base.metadata.create_all(conn)
                     _widen_byte_len_check(conn)
+                    _add_username_column(conn)
                     have_p = {r.name: r.id for r in conn.execute(select(Permission.name, Permission.id))}
                     added = set()
                     for name, desc in PERMISSIONS.items():

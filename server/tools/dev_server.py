@@ -18,8 +18,8 @@ from flask import redirect, request, session  # noqa: E402
 
 from app import create_app  # noqa: E402
 
-# code -> (Discord id, name). Ada's Discord id is the bootstrap admin, so she gets every role.
-PEOPLE = {"admin": ("900", "Ada"), "alice": ("100", "Alice"), "bob": ("200", "Bob")}
+# code -> (Discord id, name, username). Ada's Discord id is the bootstrap admin, so she gets every role.
+PEOPLE = {"admin": ("900", "Ada", "ada"), "alice": ("100", "Alice", "alice"), "bob": ("200", "Bob", "bob")}
 ADMIN_ID = "900"
 # (author, title, hex, approved)
 TUNES = [

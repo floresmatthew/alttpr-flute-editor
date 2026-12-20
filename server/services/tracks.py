@@ -49,6 +49,7 @@ def track_dict(t, my_score=None, actor=None):
         "title": t.title,
         "author": t.author.display_name,
         "author_id": t.user_id,
+        "author_username": t.author.username,   # None until they sign in again; then no profile link
         "hex": t.hex,
         "compact": t.hex.replace(" ", ""),
         "bytes": len(t.hex.split()),
@@ -75,8 +76,8 @@ class TrackService:
     def __init__(self, db):
         self._db = db
 
-    def list(self, actor, scope="approved", sort="new", q="", limit=25, offset=0):
-        """Returns {"tracks": [...], "total": n}."""
+    def list(self, actor, scope="approved", sort="new", q="", limit=25, offset=0, user_id=None):
+        """Returns {"tracks": [...], "total": n}. Scope "user" is one person's approved tunes."""
         q = (q or "").strip()[:60]
         limit = _clamp(limit, 1, PAGE_MAX, 25)
         offset = _clamp(offset, 0, 10**6, 0)
@@ -84,6 +85,8 @@ class TrackService:
         opts = {"q": q, "limit": limit, "offset": offset, "order": sort, "prior": (PRIOR_MEAN, PRIOR_WEIGHT)}
         if scope == "approved":
             opts["status"] = "approved"
+        elif scope == "user":
+            opts.update(status="approved", user_id=user_id)
         elif scope == "mine":
             if actor is None:
                 raise sign_in_needed()

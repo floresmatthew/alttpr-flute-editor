@@ -116,8 +116,8 @@ def world(tmp_path):
         "BOOTSTRAP_ADMIN_DISCORD_ID": "900", "COOKIE_SECURE": False, "PROFILE_FN": lambda code: people[code],
     })
     app.people = people
-    people.update({"alice": ("100", "Alice"), "bob": ("200", "Bob"), "admin": ("900", "Ada"),
-                   "carol": ("300", "Carol")})
+    people.update({"alice": ("100", "Alice", "alice"), "bob": ("200", "Bob", "bob"), "admin": ("900", "Ada", "ada"),
+                   "carol": ("300", "Carol", "carol")})
 
     def client(who=None):
         c = app.test_client()
@@ -491,6 +491,98 @@ def test_library_rows_and_stars(world):
     c2 = carol.get("/library").data.decode()
     assert 'class="stars"' in c2 and re.findall(r'name="score" value="\d" style="--f:(\d+)%"', c2) == ["0", "50", "100", "100", "100"]  # bob 3 + admin 4 = 3.5
 
+
+
+SHORT = "E0 0D 10 46 A0 A2 A4 00"
+
+
+def test_user_page_lists_their_approved_tunes(world):
+    _, client = world
+    alice, bob, admin = client("alice"), client("bob"), client("admin")
+    for c, title, hx in ((alice, "Alice one", ORIG), (alice, "Alice pending", SHORT), (bob, "Bob one", "E0 0D 10 46 A4 A2 00")):
+        tid = submit(c, title, hx).get_json()["id"]
+        if "pending" not in title:
+            admin.post("/api/tracks/%d/approve" % tid, headers=H)
+    page = client().get("/user/alice").data.decode()
+    assert "<title>LttP Flute Library · Alice</title>" in page and "<h1" in page and ">Alice</h1>" in page
+    assert "Alice one" in page and "Alice pending" not in page and "Bob one" not in page
+    assert ">Author<" not in page                                  # it is all one person's
+    # the library links each author to their page
+    lib = client().get("/library").data.decode()
+    assert '<a href="/user/alice">Alice</a>' in lib and '<a href="/user/bob">Bob</a>' in lib
+    # one address per person, and a missing one is a 404
+    r = client().get("/user/Alice?sort=top")
+    assert r.status_code == 301 and r.headers["Location"].endswith("/user/alice?sort=top")
+    assert client().get("/user/nobody").status_code == 404
+    # search and sort stay on the page
+    found = client().get("/user/alice?q=one&sort=top").data.decode()
+    assert 'action="/user/alice"' in found and "Alice one" in found and 'href="/user/alice?sort=top">Clear search' in found
+
+
+def test_usernames_come_from_discord(world):
+    app, client = world
+    # someone whose profile has no usable username has no page, so their name is not a link
+    app.people.update({"dave": ("400", "Dave"), "erin": ("500", "Erin", "Old#1234")})
+    dave, erin, admin = client("dave"), client("erin"), client("admin")
+    tid = submit(dave, "Dave one").get_json()["id"]
+    admin.post("/api/tracks/%d/approve" % tid, headers=H)
+    lib = client().get("/library").data.decode()
+    assert "<td class=\"c-author\">Dave</td>" in lib and "/user/dave" not in lib
+    # a username changes hands: whoever had it before loses it (they have renamed on Discord)
+    app.people["dave"] = ("400", "Dave", "Erin_2")
+    client("dave")
+    app.people["newbie"] = ("600", "Newbie", "erin_2")
+    client("newbie")
+    assert ">Newbie</h1>" in client().get("/user/erin_2").data.decode()
+    assert "<td class=\"c-author\">Dave</td>" in client().get("/library").data.decode()
+
+
+def test_old_database_gets_the_username_column(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+    from data.db import Database
+    url = "sqlite:///" + str(tmp_path / "old.db")
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text("CREATE TABLE users (id INTEGER PRIMARY KEY, discord_id BIGINT NOT NULL UNIQUE, "
+                       "display_name TEXT NOT NULL, created_at TIMESTAMP NOT NULL, last_login_at TIMESTAMP)"))
+    eng.dispose()
+    db = Database(url)
+    db.init_schema()
+    db.init_schema()                                               # and running it again is fine
+    assert "username" in {c["name"] for c in inspect(db.engine).get_columns("users")}
+    assert any(i["name"] == "ix_users_username" and i["unique"] for i in inspect(db.engine).get_indexes("users"))
+
+
+def test_days_ago():
+    from datetime import datetime, timedelta, timezone
+    from web.security import days_ago
+    today = datetime.now(timezone.utc).date()                      # days are counted in UTC, like created_at
+    d = lambda n: (today - timedelta(days=n)).isoformat()
+    assert [days_ago(d(n)) for n in (0, 1, 3, 13, 14, 59, 60, 400)] == [
+        "today", "yesterday", "3 days ago", "13 days ago", "2 weeks ago", "8 weeks ago", "2 months ago", "1 year ago"]
+    assert days_ago("not a date") == "not a date"
+
+
+def test_library_layout(world):
+    _, client = world
+    alice, bob, admin = client("alice"), client("bob"), client("admin")
+    tid = submit(alice, "Mine").get_json()["id"]
+    admin.post("/api/tracks/%d/approve" % tid, headers=H)
+    out = client().get("/library").data.decode()
+    assert "tunes approved" not in out and ">IPS patch<" in out
+    assert 'class="tabs"' not in out                               # nothing to switch to when signed out
+    hint = out.find("</a> to rate tunes.")
+    assert 0 < hint < out.find('role="search"')                     # the sign-in hint is at the top
+    assert "to rate tunes." not in alice.get("/library").data.decode()
+    assert "Delete tune" not in out and 'class="more"' not in out  # nor anything to delete
+    assert "Delete tune" not in bob.get("/library").data.decode()   # not his
+    mine = alice.get("/library").data.decode()
+    assert re.search(r'<nav class="tabs" id="libTabs" aria-label="Show">\s*<a href="/library" aria-current="page">All tunes</a>', mine)
+    assert re.search(r'<details class="more">.*?Delete tune', mine, re.S)
+    assert '<time datetime="' in mine and ">today</time>" in mine
+    assert 'aria-current="page">My tunes' in alice.get("/library?scope=mine").data.decode()
+    assert "Clear search" not in mine and 'href="/library">Clear search' in alice.get("/library?q=zz").data.decode()
+    assert "data-live-search" in mine and '<noscript><button type="submit" class="btn">Search</button></noscript>' in mine
 
 def test_role_form_and_reason(world):
     _, client = world

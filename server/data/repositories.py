@@ -25,9 +25,18 @@ class UserRepo:
         self.s.add(u)
         return u
 
-    def record_login(self, user, name):
+    def by_username(self, username):
+        return self.s.scalar(select(User).where(User.username == username))
+
+    def record_login(self, user, name, username=None):
         user.display_name = name
         user.last_login_at = utcnow()
+        if username and user.username != username:
+            # Discord usernames are unique, but can change hands: whoever had it before has renamed.
+            for other in self.s.scalars(select(User).where(User.username == username, User.id != user.id)):
+                other.username = None
+            self.s.flush()
+            user.username = username
 
     def search(self, q, limit):
         stmt = select(User).order_by(User.display_name).limit(limit)
