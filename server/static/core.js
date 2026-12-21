@@ -5,18 +5,16 @@
    they are written down in one place. Patching a ROM is also the server's: see /api/rom-patch. */
 var RULES=JSON.parse(document.getElementById('tuneRules').textContent);
 var BUDGET=RULES.max_bytes, REVERB_MAX_TUNE=RULES.reverb_max_tune;   /* past REVERB_MAX_TUNE bytes a tune has no reverb */
+/* The flute activation song (played when the flute is first used at the weathervane) has its own
+   room. The game builds an echo from it 8 ticks behind, so its first note may not be too long.
+   Playback here is the song alone. */
+var ACT_BUDGET=RULES.activation_max_bytes, ECHO_DELAY=RULES.echo_delay, FIRST_NOTE_MAX=RULES.first_note_max;
 var P_LO=RULES.pitch_lo, P_HI=RULES.pitch_hi;     /* the pitches the staff supports */
 var NOTE_LO=RULES.note_lo, NOTE_HI=RULES.note_hi; /* what the engine reads as a note */
 var BASE=0xAB, ANCHOR=74 /* $AB = D5 */, HDR=[0xE0,0x0D], MS_TICK_DEFAULT=8.5;   /* measured against the game */
-/* Milliseconds per tick for playback. Admins can tune it with the editor's speed slider; the
-   choice is kept in this browser and used on every page. */
+/* Milliseconds per tick for playback. To change the speed, change MS_TICK_DEFAULT above. */
 var MS_TICK=MS_TICK_DEFAULT;
-try{var saved=parseFloat(localStorage.getItem('flute-ms-tick'));if(saved>=4&&saved<=24)MS_TICK=saved}catch(e){}
 function msTick(){return MS_TICK}
-function setMsTick(ms){
-  MS_TICK=ms>=4&&ms<=24?ms:MS_TICK_DEFAULT;
-  try{if(MS_TICK===MS_TICK_DEFAULT)localStorage.removeItem('flute-ms-tick');else localStorage.setItem('flute-ms-tick',String(MS_TICK))}catch(e){}
-}
 var NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function hex2(n){return (n<16?'0':'')+n.toString(16).toUpperCase()}
 function midiOf(p){return ANCHOR+(p-BASE)}
@@ -132,7 +130,7 @@ function download(data,name){
   document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
 }
 
-window.FluteCore={BUDGET:BUDGET,MS_TICK_DEFAULT:MS_TICK_DEFAULT,msTick:msTick,setMsTick:setMsTick,REVERB_MAX_TUNE:REVERB_MAX_TUNE,P_LO:P_LO,P_HI:P_HI,hasReverb:hasReverb,noteValue:noteValue,
+window.FluteCore={BUDGET:BUDGET,ACT_BUDGET:ACT_BUDGET,ECHO_DELAY:ECHO_DELAY,FIRST_NOTE_MAX:FIRST_NOTE_MAX,MS_TICK_DEFAULT:MS_TICK_DEFAULT,msTick:msTick,REVERB_MAX_TUNE:REVERB_MAX_TUNE,P_LO:P_LO,P_HI:P_HI,hasReverb:hasReverb,noteValue:noteValue,
   hex2:hex2,midiOf:midiOf,nameOf:nameOf,encode:encode,parseHex:parseHex,compact:compact,play:play,playHex:playHex,stop:stop,preview:preview,
   pause:pause,resume:resume,playing:playing,paused:paused,
   download:download};

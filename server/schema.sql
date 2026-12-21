@@ -1,5 +1,6 @@
--- Flute tune library schema (PostgreSQL). The app creates these tables and seeds roles
--- and permissions on first start; this file is for reference and manual setup.
+-- Flute tune library schema (PostgreSQL), as of the newest migration. The app builds and
+-- upgrades the tables itself on start (data/migrations, with Alembic) and seeds roles and
+-- permissions; this file is for reference.
 
 CREATE TABLE permissions (
 	id SERIAL NOT NULL, 
@@ -59,6 +60,8 @@ CREATE TABLE tracks (
 	user_id INTEGER NOT NULL, 
 	title VARCHAR(60) NOT NULL, 
 	hex TEXT NOT NULL, 
+	kind TEXT DEFAULT 'travel' NOT NULL, 
+	travel_id INTEGER, 
 	byte_len SMALLINT NOT NULL, 
 	status TEXT NOT NULL, 
 	reviewed_by INTEGER, 
@@ -67,13 +70,17 @@ CREATE TABLE tracks (
 	rating_count INTEGER NOT NULL, 
 	created_at TIMESTAMP WITH TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
-	CONSTRAINT tracks_byte_len CHECK (byte_len BETWEEN 4 AND 45), 
+	CONSTRAINT tracks_byte_len CHECK ((kind = 'travel' AND byte_len BETWEEN 4 AND 45) OR (kind = 'activation' AND byte_len BETWEEN 4 AND 64)), 
 	CONSTRAINT tracks_status CHECK (status IN ('pending','approved','rejected')), 
+	CONSTRAINT tracks_kind CHECK (kind IN ('travel','activation')), 
+	CONSTRAINT tracks_link CHECK ((kind = 'travel' AND travel_id IS NULL) OR (kind = 'activation' AND travel_id IS NOT NULL)), 
 	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE, 
-	UNIQUE (hex), 
+	CONSTRAINT fk_tracks_travel FOREIGN KEY(travel_id) REFERENCES tracks (id) ON DELETE CASCADE, 
 	FOREIGN KEY(reviewed_by) REFERENCES users (id) ON DELETE SET NULL
 );
+CREATE INDEX ix_tracks_hex ON tracks (hex);
 CREATE INDEX ix_tracks_status_created ON tracks (status, created_at);
+CREATE INDEX ix_tracks_travel ON tracks (travel_id);
 CREATE INDEX ix_tracks_user ON tracks (user_id);
 
 CREATE TABLE user_roles (

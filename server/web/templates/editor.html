@@ -10,12 +10,13 @@
   <section class="card" aria-labelledby="h-{{ key }}">
     <h2 id="h-{{ key }}" style="font-size:16px">{{ heading }}</h2>
     <div class="tunes">
-      {% for t in lists[key] %}
+      {% for s in lists[key] %}
+      {% set t, a = s.travel, s.activation %}
       <div class="tune">
         {{ ui.play_button(t) }}
         <div class="info">
-          <a class="tune-title" href="/?t={{ t.compact }}" data-load-hex="{{ t.hex }}" data-title="{{ t.title }}" data-author="{{ t.author }}">{{ t.title }}</a>
-          <span class="meta">by {{ t.author }}{% if key == 'new' %} · <span class="nowrap">{{ t.created }}</span>{% endif %}</span>
+          <a class="tune-title" href="/?t={{ t.compact }}{% if a %}&amp;a={{ a.compact }}{% endif %}" data-load-hex="{{ t.hex }}" data-load-act="{{ a.hex if a else '' }}" data-title="{{ t.title }}">{{ t.title }}</a>
+          <span class="meta">by {{ t.author }}{% if a %} · <span class="nowrap" title="Has a weathervane tune">+ weathervane</span>{% endif %}{% if key == 'new' %} · <span class="nowrap">{{ t.created }}</span>{% endif %}</span>
         </div>
         {% if key == 'top' %}<span class="score small nowrap">{% if t.ratings %}★ {{ '%.1f'|format(t.rating) }}{% else %}–{% endif %}</span>{% endif %}
       </div>
@@ -30,70 +31,58 @@
 
 <main>
   <section class="card" aria-labelledby="edH">
-      {# The tune's header, at the top of the staff card. Only one of these shows: the title box for a
-         new tune, the title, author and stars for one already submitted, or the edit box while
-         editing. editor-page.js picks which as the staff changes. #}
-    <form class="tunehead" id="shareBox" method="post" action="/submit" aria-labelledby="shareH"
+      {# The tune's header, at the top of the staff card: one line that looks the same in every state.
+         The title is the heading itself: type in it for a new tune (or while editing); for a tune
+         already submitted it is plain text with its author and, while waiting, a badge. On the
+         right: Submit, Edit, or Cancel and Save. editor-page.js sets data-mode (new, library,
+         pending, editing). Both parts share the title (the travel tune and its weathervane tune). #}
+    <form class="tunehead" id="tuneHead" method="post" action="/submit" aria-labelledby="headH" data-mode="new"
           data-can-submit="{{ '1' if actor and actor.can('track.submit') else '0' }}" data-me="{{ actor.id if actor else '' }}">
       {{ ui.csrf() }}
       <input type="hidden" name="hex" id="submitHex">
-      <h2 id="shareH" class="vh">Create a tune</h2>
-      <div class="row end">
-        <div class="field" style="flex:1 1 280px"><input class="input" id="title" name="title" type="text" maxlength="60" placeholder="Title" aria-label="Title" required></div>
-        <button id="submit" type="submit" class="btn primary"{% if not (actor and actor.can('track.submit')) %} disabled{% endif %}>Submit for review</button>
+      <input type="hidden" name="activation" id="submitAct">
+      <input type="hidden" name="travel_id" id="submitTravelId">
+      <h2 id="headH" class="vh">This tune</h2>
+      <div class="trow">
+        <span class="tname"><input class="titlein" id="title" name="title" type="text" maxlength="60" placeholder="Untitled tune" aria-label="Title" required autocomplete="off"><svg class="pen" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></span>
+        <span class="tmeta small muted" id="tuneMeta"></span>
+        <span class="tacts">
+          <button type="button" class="btn" id="editBtn" hidden>Edit</button>
+          <button type="button" class="btn" id="editCancel" hidden>Cancel</button>
+          <button type="button" class="btn primary" id="editSave" hidden>Save changes</button>
+          <button id="submit" type="submit" class="btn primary"{% if not (actor and actor.can('track.submit')) %} disabled{% endif %}>Submit for review</button>
+        </span>
       </div>
-      <p class="hint" id="submitHint"{% if actor and actor.can('track.submit') %} hidden{% endif %}>
-        {% if not actor %}<a href="/auth/login">Sign in with Discord</a> to submit. A moderator approves every tune before it shows in the library.
-        {% elif not actor.can('track.submit') %}Your account cannot submit tunes right now.{% endif %}
-      </p>
+      {% if not actor %}<p class="hint"><a href="/auth/login">Sign in with Discord</a> to submit. A moderator approves every tune before it shows in the library.</p>
+      {% elif not actor.can('track.submit') %}<p class="hint">Your account cannot submit tunes right now.</p>{% endif %}
     </form>
-    <section class="tunehead" id="libBox" aria-label="This tune" hidden>
-      <div class="row">
-        <div style="flex:1 1 320px;display:flex;flex-direction:column;gap:2px">
-          <span class="eyebrow" id="libEyebrow">In the library</span>
-          <span class="tunetitle"><span id="libTitle"></span> <span class="small muted" id="libMeta" style="font-weight:400"></span></span>
-          <div id="libRating"></div>
-          <span class="hint" id="libHint"></span>
-        </div>
-        <button type="button" class="btn" id="editBtn" hidden>Edit</button>
-      </div>
-    </section>
-    {# Editing an existing tune: the staff and this title change that tune until Save or Cancel. #}
-    <form class="tunehead" id="editBox" aria-labelledby="editH" hidden>
-      <h2 id="editH" class="edith">Editing your tune</h2>
-      <div class="row end">
-        <div class="field" style="flex:1 1 280px"><input class="input" id="editTitle" type="text" maxlength="60" placeholder="Title" aria-label="Title" required></div>
-        <button type="button" class="btn" id="editCancel">Cancel</button>
-        <button type="submit" class="btn primary" id="editSave">Save changes</button>
-      </div>
-      <p class="hint" id="editHint">Change the notes on the staff and the title here, then Save. Cancel puts the tune back as it was.</p>
-    </form>
+    {# Which part the staff shows. Each tab's status line says where that part stands. #}
+    {# Each tab's ⓘ opens what that part is: tap or click (phones have no hover), Esc or a click elsewhere closes it. #}
+    <div class="parts" role="tablist" aria-label="Which tune the staff shows">
+      <div class="pcell" role="presentation"><button type="button" role="tab" class="ptab" id="tab-travel" data-part="travel" aria-selected="true" aria-controls="staffCard" aria-describedby="tip-travel"><span class="pname">Travel tune</span><span class="pstat" id="pstat-travel"></span></button><button type="button" class="pinfo" aria-label="About the travel tune" aria-expanded="false" aria-controls="tip-travel">i</button><span class="prate" id="prate-travel"></span><span class="tip" id="tip-travel" role="tooltip">Required. It plays every time you play the flute to fly. Up to {{ tune_rules.max_bytes }} bytes; up to {{ tune_rules.reverb_max_tune }} keeps the flute&rsquo;s reverb. The game&rsquo;s own is about <span data-game-secs="travel"></span> s; aim for that. A longer tune works, but may not line up with what happens in the game.</span></div>
+      <div class="pcell" role="presentation"><button type="button" role="tab" class="ptab" id="tab-activation" data-part="activation" aria-selected="false" aria-controls="staffCard" aria-describedby="tip-activation" tabindex="-1"><span class="pname">Weathervane tune <span class="opt">optional</span></span><span class="pstat" id="pstat-activation"></span></button><button type="button" class="pinfo" aria-label="About the weathervane tune" aria-expanded="false" aria-controls="tip-activation">i</button><span class="prate" id="prate-activation"></span><span class="tip" id="tip-activation" role="tooltip">Optional. It plays once, the first time you play the flute at the Kakariko weathervane, and the game adds an echo. Up to {{ tune_rules.activation_max_bytes }} bytes, and its first note can be at most {{ tune_rules.first_note_max }} ticks long. The game&rsquo;s own is about <span data-game-secs="activation"></span> s; aim for that. A longer tune works, but may not line up with what happens in the game.</span></div>
+    </div>
     <div class="row">
       <h1 id="edH" class="vh">Editor</h1>
       {# One joined transport bar. Each key's tooltip shows on hover and keyboard focus;
-         the aria-label says the same for screen readers, so the tooltip is aria-hidden. #}
+         the aria-label says the same for screen readers, so the tooltip is aria-hidden. Each key's
+         word sits under its icon. #}
       <div class="deck" id="deck" role="group" aria-label="Transport">
-        <span class="tw"><button id="play" type="button" class="key go" aria-label="Play the tune" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z"/></svg></button><span class="tip" aria-hidden="true"><span id="playTip">Play / pause</span><kbd>Space</kbd></span></span>
-        <span class="tw"><button id="patch" type="button" class="key rec" aria-label="Record: write this tune into your own ROM file"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/></svg></button><span class="tip" aria-hidden="true">Record: write this tune into your own ROM</span></span>
-        <span class="tw"><button id="eject" type="button" class="key eject" aria-label="Eject: clear the staff"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 4l7 8H4z"/><rect x="4" y="14.5" width="14" height="3" rx=".5"/></svg></button><span class="tip" aria-hidden="true">Eject: clear the staff</span></span>
+        <span class="tw"><button id="play" type="button" class="key go" aria-label="Play the tune" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z"/></svg><span class="kl" id="playWord">Play</span></button><span class="tip" aria-hidden="true"><span id="playTip">Play / pause</span><kbd>Space</kbd></span></span>
+        <span class="tw"><button id="patch" type="button" class="key rec" aria-label="Patch: write this tune into your own ROM file"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/></svg><span class="kl">Patch</span></button><span class="tip" aria-hidden="true">Patch: write the tunes on the staffs into your own ROM</span></span>
+        <span class="tw"><button id="eject" type="button" class="key eject" aria-label="Clear the staff"><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 4l7 8H4z"/><rect x="4" y="14.5" width="14" height="3" rx=".5"/></svg><span class="kl">Clear</span></button><span class="tip" aria-hidden="true">Clear: empty the staff</span></span>
+        <span class="tw"><button id="share" type="button" class="key link" aria-label="Link: copy a link to this tune"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span class="kl" id="linkWord">Link</span></button><span class="tip" aria-hidden="true">Link: copy a link to this tune</span></span>
+        {# Only for tunes in the library: editor-page.js shows it and points it at the download. #}
+        <span class="tw" id="ipsKey" hidden><a id="ips" class="key save" href="#" aria-label="Save IPS: download an .ips patch of this tune"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg><span class="kl">Save IPS</span></a><span class="tip" aria-hidden="true" id="ipsTip">Save IPS: download an .ips patch (unheadered US ROM)</span></span>
       </div>
+      {# Only on the weathervane tab; it keeps its space on the travel tab, so nothing moves. #}
+      <button type="button" class="btn small instravel off" id="insTravel" title="Put the travel tune's notes after the selected note, or at the end">Insert travel tune</button>
       <span class="grow"></span>
       <span class="facts"><span><b id="totalBytes"></b> <span class="rvtag" tabindex="0" aria-describedby="rvTip1" hidden><span class="pill">No reverb</span><span class="tip" id="rvTip1" role="tooltip">Up to {{ tune_rules.reverb_max_tune }} bytes, the flute&rsquo;s reverb plays as an accompaniment. Longer tunes use that effect&rsquo;s space, eliminating the reverb.</span></span></span><span id="total"></span></span>
-      {% if is_admin %}<button type="button" class="linkbtn small" id="speedBtn" aria-expanded="false" aria-controls="speedBox">Speed</button>{% endif %}
-      <button id="share" type="button" class="btn" title="Copy a link to this tune"><svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Copy link</button>
-      <a id="ips" class="btn" href="#" title="Download an .ips patch of this tune (unheadered US ROM)" hidden>IPS patch</a>
       <input type="file" id="romfile" accept=".sfc,.smc,.rom,.bin" hidden>
     </div>
-    {% if is_admin %}
-    <div class="row speedbox" id="speedBox" hidden>
-      <label for="speed" class="lbl">Playback speed</label>
-      <input type="range" id="speed" min="4" max="24" step="0.25" value="8.5">
-      <output id="speedOut" for="speed" class="small muted"></output>
-      <button type="button" class="btn" id="speedReset">Reset</button>
-    </div>
-    {% endif %}
     <noscript><p class="notice">The staff editor needs JavaScript. The library, review and user pages work without it.</p></noscript>
-    <div class="stage"><svg id="staff" tabindex="0" role="img" aria-label="Treble staff. Click to add a note. Arrow keys move and change the selected note."></svg></div>
+    <div class="stage" id="staffCard"><svg id="staff" tabindex="0" role="img" aria-label="Treble staff. Click to add a note. Arrow keys move and change the selected note."></svg></div>
     <p class="hint">Click the staff to add a note and drag a note to change its pitch. Keys: left and right pick a note, up and down move it a semitone (Shift for an octave), Delete removes it, Enter plays it, Space plays or pauses the tune. Playback speed is approximate.</p>
 
     <div class="noteedit">
@@ -134,7 +123,7 @@
     <div id="details" class="details" hidden>
       <div class="row" style="align-items:baseline">
         <label for="hex" class="lbl" style="font-size:14px">Hex</label>
-        <span class="small muted grow">Writes at 0xD1750 (SNES $1A9750)</span>
+        <span class="small muted grow" id="writesAt">Writes at 0xD1750 (SNES $1A9750)</span>
         <a href="/hex-format.html" class="small" style="font-weight:600">How the hex works</a>
       </div>
       <div class="row">

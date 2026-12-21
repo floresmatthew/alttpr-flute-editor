@@ -17,28 +17,40 @@
   {% if denied %}
     {{ ui.denied_notice(denied, signed_in) }}
   {% else %}
-    {% if tab == 'pending' %}<p class="hint">Oldest first. Listen before you decide. Approved tunes appear in the library and on the editor page right away.</p>{% endif %}
+    {% if tab == 'pending' %}<p class="hint">Oldest first. Listen before you decide. Tick the parts to approve or reject; approved tunes appear in the library and on the editor page right away.</p>{% endif %}
     <div style="display:flex;flex-direction:column;gap:12px">
-    {% for t in tracks %}
-      <article class="card sub-card">
-        {{ ui.play_button(t, big=true) }}
-        <div class="body">
-          <div class="row" style="align-items:baseline">
-            <h2>{{ t.title }}</h2>
-            <span class="small muted">by {{ t.author }} · submitted {{ t.created }} · {{ t.bytes }} bytes{% if t.reviewed %} · reviewed {{ t.reviewed }}{% endif %}</span>
-            {% if t.status != 'pending' %}<span class="badge {{ t.status }}">{{ t.status }}</span>{% endif %}
+    {% for s in sets %}
+      {% set t, a = s.travel, s.activation %}
+      {% set cid = 'r-' ~ t.id ~ '-' ~ (a.id if a else 0) %}
+      <article class="card rcard" id="{{ cid }}">
+        <div class="row" style="align-items:baseline">
+          <h2 class="grow">{{ s.title }}</h2>
+          <a class="btn sm" href="/?t={{ t.compact }}{% if a %}&amp;a={{ a.compact }}{% endif %}">Open in editor</a>
+        </div>
+        <form method="post" action="/review/set" class="checklist">
+          {{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}">
+          <input type="hidden" name="travel_id" value="{{ t.id }}">{% if a %}<input type="hidden" name="activation_id" value="{{ a.id }}">{% endif %}
+          {% for p, kind in [(t, 'travel'), (a, 'activation')] if p %}
+          {% set settled = tab == 'pending' and p.status == 'approved' %}
+          <div class="rline">
+            <div class="rhead">
+              {% if settled %}<span class="tick-none" aria-hidden="true"></span>
+              {% else %}<input type="checkbox" name="part" value="{{ kind }}" id="{{ cid }}-{{ kind }}"{% if tab == 'pending' %} checked{% endif %} aria-label="{{ 'Travel tune' if kind == 'travel' else 'Weathervane tune' }}">{% endif %}
+              {{ ui.play_button(p) }}
+              <label for="{{ cid }}-{{ kind }}" class="rkind">{{ 'Travel tune' if kind == 'travel' else 'Weathervane tune' }}</label>
+              <span class="small muted">{{ p.bytes }} bytes · by {{ p.author }} · submitted {{ p.created }}{% if p.reviewed %} · reviewed {{ p.reviewed }}{% endif %}</span>
+              <span class="badge {{ p.status }}">{{ 'in the library' if settled else p.status }}</span>
+            </div>
+            <code class="hex">{{ p.hex }}</code>
+            {% for w in s.blocks if w.part == kind %}<p class="rnote block" role="note"><strong>Blocked:</strong> {{ w.text }}</p>{% endfor %}
+            {% for w in s.warnings if w.part == kind %}<p class="rnote warn" role="note"><strong>Note:</strong> {{ w.text }}</p>{% endfor %}
           </div>
-          <code class="hex">{{ t.hex }}</code>
-        </div>
-        <div class="row">
-          <a class="btn" href="/?t={{ t.compact }}">Open in editor</a>
-          {% if t.status != 'rejected' %}
-          <form method="post" action="/review/{{ t.id }}/reject">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}"><button type="submit" class="btn danger">Reject</button></form>
-          {% endif %}
-          {% if t.status != 'approved' %}
-          <form method="post" action="/review/{{ t.id }}/approve">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}"><button type="submit" class="btn primary">Approve</button></form>
-          {% endif %}
-        </div>
+          {% endfor %}
+          <div class="row" style="justify-content:flex-end">
+            <button type="submit" name="decision" value="reject" class="btn danger">Reject ticked</button>
+            <button type="submit" name="decision" value="approve" class="btn primary">Approve ticked</button>
+          </div>
+        </form>
       </article>
     {% else %}
       <div class="notice">{% if tab == 'pending' %}Nothing to review. New submissions show up here, and as a count on Review in the menu.{% else %}Nothing has been reviewed yet.{% endif %}</div>

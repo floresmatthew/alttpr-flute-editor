@@ -4,19 +4,20 @@
 <div class="page narrow">
 <main class="prose">
   <h1 class="page-title">About LttP Flute Library</h1>
-  <p>LttP Flute Library is a tool for writing your own tune for the flute sound effect in <em>The Legend of Zelda: A Link to the Past</em>, and a place to share those tunes with other players.</p>
+  <p>LttP Flute Library is a tool for writing your own tunes for the flute in <em>The Legend of Zelda: A Link to the Past</em>, and a place to share them with other players. There are two: the <strong>travel tune</strong> you hear every time you play the flute to fly, and the optional <strong>weathervane tune</strong> (the flute activation song), the longer tune that plays once, the first time you play the flute at the Kakariko weathervane.</p>
 
   <h2>What you can do</h2>
   <ul>
-    <li><strong>Write a tune</strong> on the staff in the <a href="/">editor</a>, or edit one of your own. It has to fit in the {{ tune_rules.max_bytes }} bytes the game sets aside for the flute sound, and the editor shows how many bytes you have left.</li>
+    <li><strong>Write a tune</strong> on the staff in the <a href="/">editor</a>, or edit one of your own. A travel tune has to fit in the {{ tune_rules.max_bytes }} bytes the game sets aside for it, and a weathervane tune in {{ tune_rules.activation_max_bytes }}; the editor shows how many bytes you have left.</li>
+    <li><strong>Add a weathervane tune later</strong> to a travel tune of your own that does not have one yet.</li>
     <li><strong>Record into your own ROM</strong> in the browser. Your ROM file is read in your browser tab and is never uploaded.</li>
-    <li><strong>Download an IPS patch</strong>.</li>
+    <li><strong>Download an IPS patch</strong>. It holds the travel tune and, if it has one, its weathervane tune.</li>
     <li><strong>Copy the hex or a link</strong> to share a tune anywhere, or load a tune from its hex.</li>
-    <li><strong>Browse the <a href="/library">library</a></strong>: search it, sort it by newest or rating, see your own tunes under "My tunes", play tunes, and open any of them in the editor.</li>
+    <li><strong>Browse the <a href="/library">library</a></strong>: search it, sort it by newest or rating, see your own tunes under "My tunes", play tunes, and open any of them in the editor. The travel tune and the weathervane tune are rated separately.</li>
   </ul>
 
   <h2>How the bytes work</h2>
-  <p>The <a href="/hex-format.html">documentation</a> explains the byte format, with a worked example, a pitch table, the reverb and how to patch a ROM by hand.</p>
+  <p>The <a href="/hex-format.html">documentation</a> explains the byte format, with a worked example, a pitch table, the reverb, the weathervane tune and its echo, and how to patch a ROM by hand.</p>
 
   <h2>Good to know</h2>
   <ul>

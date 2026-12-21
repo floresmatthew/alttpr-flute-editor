@@ -34,7 +34,8 @@ def list_tracks():
 
 @bp.get("/tracks/lookup")
 def lookup():
-    return jsonify(services().tracks.lookup(actor(), request.args.get("hex")))
+    a = request.args
+    return jsonify(services().tracks.lookup(actor(), a.get("hex"), a.get("activation")))
 
 
 @bp.post("/tracks")
@@ -42,7 +43,11 @@ def submit():
     b = body()
     if b is None:
         return bad_json()
-    return jsonify(services().tracks.submit(actor(), b.get("title"), b.get("hex"))), 201
+    travel_id = b.get("travel_id")
+    if travel_id is not None and (not isinstance(travel_id, int) or isinstance(travel_id, bool)):
+        return jsonify(error="travel_id must be a number."), 400
+    return jsonify(services().tracks.submit(actor(), b.get("title"), b.get("hex"), b.get("activation"),
+                                            travel_id)), 201
 
 
 @bp.patch("/tracks/<int:track_id>")
@@ -55,9 +60,10 @@ def update(track_id):
 
 @bp.get("/rom-patch")
 def rom_patch():
-    """For Record: the bytes to write into a ROM for this tune (any valid tune, in the library
-    or not). The ROM itself never leaves the browser."""
-    return jsonify(services().tracks.rom_patch(request.args.get("hex")))
+    """For Patch: the bytes to write into a ROM for this travel tune, and its weathervane tune
+    if one is given (any valid tunes, in the library or not). The ROM itself never leaves the
+    browser."""
+    return jsonify(services().tracks.rom_patch(request.args.get("hex"), request.args.get("activation")))
 
 
 @bp.post("/tracks/<int:track_id>/approve")

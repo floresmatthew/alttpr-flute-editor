@@ -31,13 +31,19 @@
   --rec:#FF6B6B;--tip-bg:#ECEAE4;--tip-ink:#1F1E1C;--tip-kbd:#D2CEC4;--tip-edge:#FFFFFF}}
 .deck{display:inline-flex;border:1px solid var(--key-edge);border-radius:8px;box-shadow:0 3px 0 var(--key-edge)}
 .deck .tw{position:relative;display:inline-flex}
-.key{width:58px;height:46px;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;color:var(--ink);
+.key{width:58px;height:54px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;cursor:pointer;color:var(--ink);
   border:0;border-right:1px solid var(--key-edge);background:linear-gradient(180deg,var(--key-top) 0%,var(--key-bot) 100%)}
 .deck .tw:first-child .key{border-radius:7px 0 0 7px}
 .deck .tw:last-child .key{border-right:0;border-radius:0 7px 7px 0}
 .key svg{display:block;fill:var(--ink)}
 .key.go svg{fill:var(--accent-ink)}
 .key.rec svg{fill:var(--rec)}
+.key.link svg,.key.save svg{fill:none;stroke:var(--ink)}
+a.key{text-decoration:none;box-sizing:border-box}
+.deck .tw[hidden]{display:none}
+/* while Save IPS is hidden, Link is the last key: round its corners */
+.deck .tw:has(+ .tw[hidden]:last-child) .key{border-right:0;border-radius:0 7px 7px 0}
+.key .kl{font:600 11px/1 var(--sans);color:var(--ink);letter-spacing:.02em}
 .key:hover,.key:focus-visible{background:linear-gradient(180deg,var(--hov-top) 0%,var(--hov-bot) 100%);box-shadow:inset 0 0 0 2px var(--hov-edge)}
 .key:focus-visible{outline:none}
 /* pressed while clicked, and Play stays pressed in while a tune plays (it pops back up on pause or stop) */
@@ -72,8 +78,6 @@
 /* the rest chip shows the rest symbol */
 .chip svg{display:block;margin:0 auto;fill:currentColor}
 /* admins: playback speed slider */
-.speedbox{gap:12px;padding:8px 0 0}
-.speedbox input[type=range]{flex:1 1 200px;max-width:320px;accent-color:var(--accent)}
 /* Length buttons: note icon and name, then the Dotted switch */
 .chip.ic{display:inline-flex;align-items:center;gap:6px;padding:0 12px}
 .chip.ic svg{display:block;flex:none}
@@ -84,10 +88,23 @@
 #chips,#vchips{flex-basis:100%;padding-left:76px}
 @media (max-width:700px){#chips,#vchips{padding-left:0}}
 /* the tune's header at the top of the staff card: title box, or title, author and stars */
-.tunehead{display:flex;flex-direction:column;gap:8px;padding-bottom:14px;border-bottom:1px solid var(--line2)}
-.tunehead[hidden]{display:none}
-.tunehead .tunetitle{font-size:20px;font-weight:700}
-.tunehead .edith{margin:0;font-size:16px}
+/* the tune's header: one line. The title is an input that looks like a heading: a dashed line
+   and a pencil while it can be typed in, plain text when it cannot. */
+.tunehead{display:flex;flex-direction:column;gap:6px;padding-bottom:14px;border-bottom:1px solid var(--line2)}
+.trow{display:flex;align-items:center;gap:6px 12px;min-height:44px}   /* one line, always: the title shrinks first */
+.tname{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto}
+.titlein{field-sizing:content;min-width:0;max-width:100%;font:700 20px/1.3 var(--sans);color:var(--ink);background:transparent;
+  border:0;border-bottom:2px dashed var(--line);border-radius:0;padding:3px 0;margin:0}
+.titlein::placeholder{color:var(--muted);opacity:.8}
+.titlein:hover{border-bottom-color:var(--muted)}
+.titlein:focus{outline:none;border-bottom:2px solid var(--accent)}
+.titlein[readonly]{border-bottom-color:transparent;cursor:default}
+.tname .pen{color:var(--muted);flex:none}
+.tname:has(.titlein[readonly]) .pen,.tname:has(.titlein:focus) .pen{display:none}
+.tmeta{display:flex;align-items:center;gap:8px;flex:none;white-space:nowrap}
+.tmeta:empty{display:none}
+.tacts{display:flex;gap:8px;margin-left:auto}
+.tacts .btn[hidden]{display:none}
 /* bytes used, then notes and length, by the transport */
 .facts{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:13px;color:var(--muted);line-height:1.35}
 .facts b{color:var(--ink);font-weight:600}
@@ -95,4 +112,46 @@
 /* the No reverb tag sits at the right edge, so its tooltip opens leftward */
 .facts .rvtag .tip{left:auto;right:-8px;transform:none}
 .facts .rvtag .tip::before{left:auto;right:24px;transform:none}
-#share .ico{vertical-align:-2px;margin-right:6px}
+
+/* ---- the part switch: which tune the staff shows, each with a status line ---- */
+.parts{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:10px}
+.pcell{position:relative;display:flex}
+.pcell+.pcell{border-left:1px solid var(--line)}
+.ptab{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 40px 10px 14px;border:0;background:var(--surface2);
+  color:var(--muted);font:500 15px var(--sans);text-align:left;cursor:pointer;border-bottom:3px solid transparent}
+.pcell:first-child .ptab{border-radius:9px 0 0 9px}.pcell:last-child .ptab{border-radius:0 9px 9px 0}
+.ptab:hover{color:var(--ink)}
+.ptab[aria-selected="true"]{background:var(--surface);color:var(--ink);border-bottom-color:var(--accent)}
+.ptab:focus-visible{outline:2px solid var(--accent-ink);outline-offset:-2px}
+.pname{font-weight:700}
+.pname .opt{font-weight:500;font-size:12px;color:var(--muted)}
+.pstat{font-size:13px;color:var(--muted)}
+.pstat.bad{color:var(--danger);font-weight:600}
+.pstat.ok{color:var(--ok-ink)}
+/* each tab's ⓘ: a small round button that opens what the part is (tap or click; Esc or a click elsewhere closes it) */
+.pinfo{position:absolute;top:9px;right:10px;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--muted);background:var(--surface);
+  color:var(--muted);font:700 italic 13px/1 Georgia,serif;cursor:pointer;display:grid;place-items:center;padding:0}
+.pinfo::after{content:"";position:absolute;inset:-10px}   /* a 44px target for fingers */
+.pinfo:hover,.pcell.open .pinfo{color:var(--ink);border-color:var(--ink)}
+.pinfo:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.pcell .tip{position:absolute;top:calc(100% + 8px);left:14px;z-index:6;width:300px;max-width:calc(100vw - 48px);
+  background:var(--tip-bg);color:var(--tip-ink);font:500 13px/1.4 var(--sans);text-align:left;padding:8px 11px;border-radius:7px;
+  border:1px solid var(--tip-edge);box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:0;visibility:hidden;transition:opacity .12s}
+.pcell .tip::before{content:"";position:absolute;bottom:100%;right:14px;border:6px solid transparent;border-bottom-color:var(--tip-bg)}
+.pcell .tip{left:auto;right:4px}
+.pcell.open .tip{opacity:1;visibility:visible}
+@media (prefers-reduced-motion:reduce){.pcell .tip{transition:none}}
+.instravel{align-self:center}
+.instravel.off{visibility:hidden}
+.baderr{color:var(--danger);font-weight:600}
+.stage svg.locked{cursor:default}
+/* the library box: each part on its own line, with its author and stars */
+/* each tab's stars sit over its status line, beside the tab button (stars are buttons too) */
+.pstat{min-height:24px;display:flex;align-items:center}
+.prate{position:absolute;left:14px;right:10px;bottom:8px;display:flex;min-width:0}
+.prate:empty{display:none}
+.prate .rating{min-width:0}
+.prate .stars>*{min-height:24px;min-width:18px;font-size:17px}
+.prate .note{overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media (max-width:640px){.ptab{padding:8px 38px 8px 10px;font-size:14px}.prate{left:10px;bottom:6px}.prate .note{display:none}}   /* the stars alone: the note does not fit */
+.tacts{flex:none}

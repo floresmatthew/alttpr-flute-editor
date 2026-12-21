@@ -74,23 +74,37 @@ class RoleAudit(Base):
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, default=utcnow)
 
 
-# The longest tune: 45 bytes, 0xD1750-0xD177C (services/tune.py checks the same).
-# db.init_schema updates this check in a database made when the limit was 21.
-TRACK_BYTE_LEN_CHECK = "byte_len BETWEEN 4 AND 45"
+# The longest tunes (services/tune.py checks the same): a travel tune 45 bytes (0xD1750-0xD177C),
+# an activation song 64 (0xD0FD4-0xD1013). Changing these needs a migration (data/migrations).
+TRAVEL_MAX_BYTES, ACTIVATION_MAX_BYTES = 45, 64
+TRACK_BYTE_LEN_CHECK = ("(kind = 'travel' AND byte_len BETWEEN 4 AND %d) OR "
+                        "(kind = 'activation' AND byte_len BETWEEN 4 AND %d)" % (TRAVEL_MAX_BYTES, ACTIVATION_MAX_BYTES))
+# An activation song always belongs to a travel tune; a travel tune never points at one.
+TRACK_LINK_CHECK = "(kind = 'travel' AND travel_id IS NULL) OR (kind = 'activation' AND travel_id IS NOT NULL)"
 
 
 class Track(Base):
+    """A tune. kind "travel" is the flute's short tune (SFX2 $13); kind "activation" is the long
+    song for the weathervane (SFX1 $17), linked to the travel tune it goes with by travel_id.
+    The same notes may be stored more than once: the service layer checks for duplicates
+    among approved tunes. Both parts of a set always have the same author."""
     __tablename__ = "tracks"
     __table_args__ = (
         CheckConstraint(TRACK_BYTE_LEN_CHECK, name="tracks_byte_len"),
         CheckConstraint("status IN ('pending','approved','rejected')", name="tracks_status"),
+        CheckConstraint("kind IN ('travel','activation')", name="tracks_kind"),
+        CheckConstraint(TRACK_LINK_CHECK, name="tracks_link"),
         Index("ix_tracks_status_created", "status", "created_at"),
         Index("ix_tracks_user", "user_id"),
+        Index("ix_tracks_hex", "hex"),
+        Index("ix_tracks_travel", "travel_id"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     title: Mapped[str] = mapped_column(String(60), nullable=False)
-    hex: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    hex: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False, default="travel", server_default="travel")
+    travel_id: Mapped[int | None] = mapped_column(ForeignKey("tracks.id", ondelete="CASCADE", name="fk_tracks_travel"))
     byte_len: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="pending")
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -99,6 +113,7 @@ class Track(Base):
     rating_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(TS, nullable=False, default=utcnow)
     author = relationship("User", foreign_keys=[user_id])
+    travel = relationship("Track", foreign_keys=[travel_id], remote_side=[id])
 
 
 class Rating(Base):

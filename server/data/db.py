@@ -1,4 +1,5 @@
 """Engine, schema setup and the unit of work."""
+import os
 import time
 from contextlib import contextmanager
 
@@ -6,7 +7,7 @@ from sqlalchemy import create_engine, event, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from .models import PERMISSIONS, ROLES, TRACK_BYTE_LEN_CHECK, Base, Permission, Role, role_permissions
+from .models import PERMISSIONS, ROLES, Permission, Role, role_permissions
 from .repositories import AuditRepo, RatingRepo, RoleRepo, TrackRepo, UserRepo
 
 
@@ -48,25 +49,40 @@ class UnitOfWork:
             raise DuplicateError(str(e.orig)) from e
 
 
-def _widen_byte_len_check(conn):
-    """A database made when tunes were capped at 21 bytes still has that check; swap in the
-    current one. Postgres only (SQLite cannot alter a check, and its databases are scratch ones)."""
-    if conn.dialect.name != "postgresql":
-        return
-    have = conn.execute(text(
-        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
-        "WHERE conname = 'tracks_byte_len' AND conrelid = 'tracks'::regclass")).scalar()
-    if have is not None and "<= 21" in have:
-        conn.execute(text("ALTER TABLE tracks DROP CONSTRAINT tracks_byte_len"))
-        conn.execute(text("ALTER TABLE tracks ADD CONSTRAINT tracks_byte_len CHECK (%s)" % TRACK_BYTE_LEN_CHECK))
+def _alembic(conn):
+    """Alembic, set up to work on this connection (see data/migrations/env.py)."""
+    from alembic.config import Config
+    cfg = Config()
+    cfg.set_main_option("script_location", os.path.join(os.path.dirname(os.path.abspath(__file__)), "migrations"))
+    cfg.attributes["connection"] = conn
+    return cfg
 
 
-def _add_username_column(conn):
-    """A database made before profile pages has no users.username; add it and its index."""
-    cols = {c["name"] for c in inspect(conn).get_columns("users")}
-    if "username" not in cols:
+def _catch_up_before_migrations(conn):
+    """A database made before migrations were brought in has some or all of its tables but no
+    alembic_version. These two fixes (the ones the app used to make by hand at startup) bring the
+    tables it has to the baseline, which then makes the rest. Postgres only for the first: SQLite
+    cannot alter a check."""
+    tables = set(inspect(conn).get_table_names())
+    if conn.dialect.name == "postgresql" and "tracks" in tables:
+        have = conn.execute(text(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'tracks_byte_len' AND conrelid = 'tracks'::regclass")).scalar()
+        if have is not None and "<= 21" in have:
+            conn.execute(text("ALTER TABLE tracks DROP CONSTRAINT tracks_byte_len"))
+            conn.execute(text("ALTER TABLE tracks ADD CONSTRAINT tracks_byte_len CHECK (byte_len BETWEEN 4 AND 45)"))
+    if "users" in tables and "username" not in {c["name"] for c in inspect(conn).get_columns("users")}:
         conn.execute(text("ALTER TABLE users ADD COLUMN username TEXT"))
         conn.execute(text("CREATE UNIQUE INDEX ix_users_username ON users (username)"))
+
+
+def migrate(conn):
+    """Bring the database to the newest schema: data/migrations, in order."""
+    from alembic import command
+    cfg = _alembic(conn)
+    if "alembic_version" not in set(inspect(conn).get_table_names()):
+        _catch_up_before_migrations(conn)
+    command.upgrade(cfg, "head")
 
 
 class Database:
@@ -91,15 +107,14 @@ class Database:
             c.execute(text("SELECT 1"))
 
     def init_schema(self):
-        """Create tables and seed roles and permissions. Safe to run from several workers at once."""
+        """Migrate the schema to the newest version and seed roles and permissions. Safe to run
+        from several workers at once: on Postgres they take turns behind an advisory lock."""
         for attempt in range(5):
             try:
                 with self.engine.begin() as conn:
                     if conn.dialect.name == "postgresql":
                         conn.execute(text("SELECT pg_advisory_xact_lock(7311)"))
-                    Base.metadata.create_all(conn)
-                    _widen_byte_len_check(conn)
-                    _add_username_column(conn)
+                    migrate(conn)
                     have_p = {r.name: r.id for r in conn.execute(select(Permission.name, Permission.id))}
                     added = set()
                     for name, desc in PERMISSIONS.items():

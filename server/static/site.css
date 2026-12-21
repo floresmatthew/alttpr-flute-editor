@@ -193,6 +193,17 @@ details.confirm form{position:absolute;right:0;top:calc(100% + 4px);z-index:5;ba
 .play[aria-pressed="true"]{border-color:var(--accent);background:var(--ok-bg)}
 .rating .note.bad{color:var(--bad)}
 
+/* ---- review queue: a checklist card per submission ---- */
+.rcard .checklist{display:flex;flex-direction:column;gap:10px;margin:0}
+.rline{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line2)}
+.rhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rhead input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.rhead .tick-none{display:inline-block;width:18px}
+.rkind{font-weight:600}
+.rnote{margin:0;padding:6px 10px;border-radius:6px;font-size:14px}
+.rnote.block{background:var(--bad-bg);color:var(--bad-ink)}
+.rnote.warn{background:var(--warn-bg);color:var(--warn-ink)}
+
 /* ---- library and user pages ---- */
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
 .tabs a{padding:10px 14px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted);font-size:15px;font-weight:500;text-decoration:none}
@@ -204,19 +215,21 @@ details.confirm form{position:absolute;right:0;top:calc(100% + 4px);z-index:5;ba
 .clearq:empty{display:none}
 .libresults{display:flex;flex-direction:column;gap:inherit;transition:opacity .15s}
 .libresults.loading{opacity:.55}
-.tunetbl{min-width:760px}
+.tunetbl{min-width:880px}
 @media (min-width:641px){
-  .tunetbl .c-tune{width:34%}
-  .tunetbl .c-author{width:15%}
-  .tunetbl .c-rating{width:25%}
+  .tunetbl .c-tune{width:22%}
+  .tunetbl .c-part{width:25%}
   .tunetbl .c-date{width:11%}
-  .tunetbl .c-acts{width:15%}
-  .tunetbl.noauthor .c-tune{width:42%}
+  .tunetbl .c-acts{width:17%}
+  .tunetbl .plabel{display:none}
 }
 .tunetbl .c-date{white-space:nowrap}
 .tunetbl tbody .c-date{color:var(--muted)}
-.tunetbl .c-author a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--field);text-underline-offset:3px}
-.tunetbl .c-author a:hover{color:var(--accent-ink);text-decoration-color:currentColor}
+.tunetbl .part{display:flex;align-items:center;gap:8px}
+.tunetbl .part .rating{min-width:0;flex-wrap:wrap}
+.tunetbl .by{margin:4px 0 0}
+.tunetbl .by a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--field);text-underline-offset:3px}
+.tunetbl .by a:hover{color:var(--accent-ink);text-decoration-color:currentColor}
 .tunetbl .acts{flex-wrap:nowrap}
 /* The "..." menu: rarely used actions such as Delete. */
 details.more{position:relative;display:inline-block}
@@ -236,18 +249,19 @@ details.more .menu button.danger{color:var(--bad)}
   .tunetbl{min-width:0;border:0;background:none;overflow:visible}
   .tunetbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .tunetbl,.tunetbl tbody{display:block}
-  /* title, then "by Author" right after it, the date at the end of that line */
-  .tunetbl tbody tr{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"tune author date" "rating rating rating" "acts acts acts";
-    align-items:center;gap:6px 8px;margin-bottom:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-  .tunetbl.noauthor tbody tr{grid-template-columns:1fr auto;grid-template-areas:"tune date" "rating rating" "acts acts"}
+  /* the title and date, then a line for each part (its label, play, stars, who wrote it) */
+  .tunetbl tbody tr{display:grid;grid-template-columns:1fr auto;grid-template-areas:"tune date" "travel travel" "act act" "acts acts";
+    align-items:center;gap:8px;margin-bottom:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
   .tunetbl tbody .c-tune{min-width:0}
   .tunetbl tbody tr.empty{display:block}
   .tunetbl tbody th,.tunetbl tbody td{display:block;width:auto;padding:0;border:0}
   .tunetbl tbody .c-tune{grid-area:tune}
-  .tunetbl tbody .c-author{grid-area:author;font-size:13px;color:var(--muted)}
-  .tunetbl tbody .c-author::before{content:"by "}
+  .tunetbl tbody .c-travel{grid-area:travel}
+  .tunetbl tbody .c-act{grid-area:act}
+  .tunetbl tbody .c-part{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line2)}
+  .tunetbl .plabel{flex:0 0 100%;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .tunetbl .by{margin:0;flex:0 0 100%}
   .tunetbl tbody .c-date{grid-area:date;font-size:13px;text-align:right}
-  .tunetbl tbody .c-rating{grid-area:rating}
   .tunetbl tbody .c-acts{grid-area:acts}
   .tunetbl .acts{justify-content:flex-start;flex-wrap:wrap}
   .tunetbl details.more .menu{right:auto;left:0}

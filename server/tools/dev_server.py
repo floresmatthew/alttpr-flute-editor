@@ -21,12 +21,15 @@ from app import create_app  # noqa: E402
 # code -> (Discord id, name, username). Ada's Discord id is the bootstrap admin, so she gets every role.
 PEOPLE = {"admin": ("900", "Ada", "ada"), "alice": ("100", "Alice", "alice"), "bob": ("200", "Bob", "bob")}
 ADMIN_ID = "900"
-# (author, title, hex, approved)
+# (author, title, travel tune hex, activation song hex or None, approved)
+SONG = ("E0 0D 0E 3C AB B0 B2 B7 B2 66 B4 0E AB B0 B2 B7 B2 66 B4 0E AD B2 B4 B9 B4 66 B5 0E B4 B5 B7 78 B2 "
+        "0E B0 B5 B9 BE BB 66 BC 0E BC BB B9 B7 B9 66 B4 0E AB B2 B4 B7 B2 66 B5 0E B5 B2 AF 78 B0 00")   # the game's own
 TUNES = [
-    ("alice", "Song of Storms-ish", "E0 0D 08 46 AB B0 A9 B0 AB 18 64 AD B0 00", True),
-    ("alice", "Low hum", "E0 0D 10 46 A0 A2 A4 00", True),
-    ("bob", "Quarter star", "E0 0D 10 46 A4 A2 00", True),
-    ("bob", "Waiting for review", "E0 0D 08 46 B0 B2 00", False),
+    ("alice", "Song of Storms-ish", "E0 0D 08 46 AB B0 A9 B0 AB 18 64 AD B0 00", None, True),
+    ("alice", "Low hum", "E0 0D 10 46 A0 A2 A4 00", None, True),
+    ("bob", "Quarter star", "E0 0D 10 46 A4 A2 00", None, True),
+    ("bob", "Waiting for review", "E0 0D 08 46 B0 B2 00", None, False),
+    ("alice", "Weathervane", "E0 0D 08 46 AB B0 B2 B7 B2 60 B4 08 3C AB B0 B2 B7 B2 60 B4 00", SONG, True),
 ]
 
 DEV_PAGE = """<!DOCTYPE html><meta charset="utf-8"><title>Dev sign-in</title>
@@ -74,21 +77,20 @@ def build_app(db_url, seed=True):
 
 
 def _seed(services):
-    """Add the sample tunes once (they are skipped if already there)."""
-    from services import ServiceError
+    """Add the sample tunes to an empty database, and a weathervane tune by Bob for his
+    "Quarter star" that waits for review."""
     actors = {k: services.auth.actor(services.auth.sign_in(k)) for k in PEOPLE}
-    for who, title, hx, approved in TUNES:
-        try:
-            t = services.tracks.submit(actors[who], title, hx)
-        except ServiceError:
-            continue   # already seeded
+    admin = actors["admin"]
+    if services.tracks.list(admin, "pending")["total"] or services.tracks.list(None)["total"]:
+        return   # already seeded
+    for who, title, hx, song, approved in TUNES:
+        s = services.tracks.submit(actors[who], title, hx, song)
         if approved:
-            services.tracks.review(actors["admin"], t["id"], "approve")
-    try:
-        quarter = services.tracks.lookup(None, "E0 0D 10 46 A4 A2 00")["track"]
-        services.ratings.rate(actors["alice"], quarter["id"], 4)
-    except (ServiceError, TypeError):
-        pass
+            parts = ["travel"] + (["activation"] if song else [])
+            services.tracks.review_set(admin, s["travel"]["id"], s["activation"] and s["activation"]["id"], "approve", parts)
+    quarter = services.tracks.lookup(None, "E0 0D 10 46 A4 A2 00")["set"]["travel"]
+    services.ratings.rate(actors["alice"], quarter["id"], 4)
+    services.tracks.submit(actors["bob"], None, activation_hex=SONG.replace("78 B0 00", "78 A4 00"), travel_id=quarter["id"])
 
 
 def main():

@@ -1,8 +1,26 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{# The library, and one person's page (/user/<username>, when `person` is set: no author column). #}
+{# The library, and one person's page (/user/<username>, when `person` is set). Each row is a
+   set: a travel tune and its weathervane tune, if it has one, each with its stars. #}
 {% block title %}{{ person.name if person else 'Library' }}{% endblock %}
 {% block content %}
+{# One part of a set: play, stars, and who wrote it. `label` names the column on phones, where
+   the table's head is hidden. #}
+{% macro part(t, label) %}
+<span class="plabel">{{ label }}</span>
+<div class="part">
+  {{ ui.play_button(t) }}
+  {% if t.status != 'approved' %}<span class="badge {{ t.status }}">{{ t.status }}</span><span class="small muted">Not rated until approved</span>
+  {% else %}{{ ui.stars(t, here ~ '#t-' ~ (t.travel_id or t.id)) }}{% endif %}
+</div>
+<p class="by small muted">by {% if t.author_username %}<a href="{{ url_for('pages.user_page', username=t.author_username) }}">{{ t.author }}</a>{% else %}{{ t.author }}{% endif %}</p>
+{% endmacro %}
+{% macro delete_form(t, label) %}
+<form method="post" action="/tracks/{{ t.id }}/delete">
+  {{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}">
+  <button type="submit" class="danger">{{ label }}</button>
+</form>
+{% endmacro %}
 {% set keep = {'sort': sort if sort != 'new' else None, 'scope': 'mine' if scope == 'mine' else None} %}
 <div class="page">
 <main>
@@ -25,7 +43,7 @@
   {# With JavaScript the list updates as you type or change Sort (site.js swaps the parts with
      data-live ids). Without it, Enter in the box or the noscript Search button sends the form. #}
   <form class="row end" method="get" action="{{ request.path }}" style="gap:12px" role="search" data-live-search>
-    <div class="field" style="flex:1 1 320px"><label for="q">Search</label><input class="input" id="q" name="q" type="search" maxlength="60" placeholder="{{ 'Title' if person else 'Title or author' }}" value="{{ q }}"></div>
+    <div class="field" style="flex:1 1 320px"><label for="q">Search</label><input class="input" id="q" name="q" type="search" maxlength="60" placeholder="Title or author" value="{{ q }}"></div>
     <div class="field"><label for="sort">Sort</label>
       <select class="input" id="sort" name="sort">
         {% for v, label in [('new', 'Newest'), ('top', 'Top rated'), ('most', 'Most rated')] %}
@@ -41,49 +59,38 @@
 
   <div id="libResults" class="libresults">
   <div class="tbl-wrap">
-    <table class="tbl tunetbl{% if person %} noauthor{% endif %}">
+    <table class="tbl tunetbl">
       <thead><tr>
         <th scope="col" class="c-tune">Tune</th>
-        {% if not person %}<th scope="col" class="c-author">Author</th>{% endif %}
-        <th scope="col" class="c-rating">Rating</th>
+        <th scope="col" class="c-part">Travel tune</th>
+        <th scope="col" class="c-part">Weathervane tune</th>
         <th scope="col" class="c-date">Added</th>
         <th scope="col" class="c-acts"><span class="vh">Actions</span></th>
       </tr></thead>
       <tbody>
-      {% for t in tracks %}
-        {% set own = actor and t.author_id == actor.id %}
-        {% set can_delete = actor and (actor.can('track.delete_any') or (own and actor.can('track.delete_own'))) %}
+      {% for s in sets %}
+        {% set t, a = s.travel, s.activation %}
+        {% set link = 't=' ~ t.compact ~ ('&a=' ~ a.compact if a else '') %}
+        {% set del_t = actor and (actor.can('track.delete_any') or (t.author_id == actor.id and actor.can('track.delete_own'))) %}
+        {% set del_a = a and actor and (actor.can('track.delete_any') or (a.author_id == actor.id and actor.can('track.delete_own'))) %}
         <tr id="t-{{ t.id }}">
           <th scope="row" class="c-tune">
-            <div class="tt">
-              {{ ui.play_button(t) }}
-              <a href="/?t={{ t.compact }}" title="Open in the editor">{{ t.title }}</a>
-              {% if t.status != 'approved' %}<span class="badge {{ t.status }}">{{ t.status }}</span>{% endif %}
-            </div>
+            <a href="/?{{ link }}" title="Open in the editor">{{ s.title }}</a>
           </th>
-          {% if not person %}
-          <td class="c-author">{% if t.author_username %}<a href="{{ url_for('pages.user_page', username=t.author_username) }}">{{ t.author }}</a>{% else %}{{ t.author }}{% endif %}</td>
-          {% endif %}
-          <td class="c-rating">
-            {% if t.status != 'approved' %}<span class="small muted">Not rated until approved</span>
-            {% else %}{{ ui.stars(t, here ~ '#t-' ~ t.id) }}{% endif %}
-          </td>
+          <td class="c-part c-travel">{{ part(t, 'Travel tune') }}</td>
+          <td class="c-part c-act">{% if a %}{{ part(a, 'Weathervane tune') }}{% else %}<span class="plabel">Weathervane tune</span><span class="small muted">None</span>{% endif %}</td>
           <td class="c-date"><time datetime="{{ t.created }}" title="{{ t.created }}">{{ t.created|days_ago }}</time></td>
           <td class="c-acts">
             <div class="acts">
-              {% if t.status == 'approved' %}<a class="btn sm" href="/tracks/{{ t.id }}.ips" title="IPS patch for an unheadered US ROM">IPS patch</a>{% endif %}
-              <button type="button" class="btn sm" data-copy="{{ request.host_url }}?t={{ t.compact }}" data-needs-js hidden>Copy link</button>
-              {% if t.edit or can_delete %}
+              {% if t.status == 'approved' %}<a class="btn sm" href="/tracks/{{ t.id }}.ips" title="IPS patch for an unheadered US ROM{{ ': the travel tune and weathervane tune' if a and a.status == 'approved' else '' }}">IPS patch</a>{% endif %}
+              <button type="button" class="btn sm" data-copy="{{ request.host_url }}?{{ link }}" data-needs-js hidden>Copy link</button>
+              {% if t.edit or (a and a.edit) or del_t or del_a %}
               <details class="more">
-                <summary class="btn sm" aria-label="More for {{ t.title }}" title="More">&hellip;</summary>
+                <summary class="btn sm" aria-label="More for {{ s.title }}" title="More">&hellip;</summary>
                 <div class="menu">
-                  {% if t.edit %}<a href="/?t={{ t.compact }}&amp;edit=1">Edit tune</a>{% endif %}
-                  {% if can_delete %}
-                  <form method="post" action="/tracks/{{ t.id }}/delete">
-                    {{ ui.csrf() }}<input type="hidden" name="next" value="{{ here }}">
-                    <button type="submit" class="danger">Delete tune</button>
-                  </form>
-                  {% endif %}
+                  {% if t.edit or (a and a.edit) %}<a href="/?{{ link }}&amp;edit=1">Edit tune</a>{% endif %}
+                  {% if del_a %}{{ delete_form(a, 'Delete weathervane tune') }}{% endif %}
+                  {% if del_t %}{{ delete_form(t, 'Delete tune' if not a else 'Delete tune and song') }}{% endif %}
                 </div>
               </details>
               {% endif %}
@@ -91,7 +98,7 @@
           </td>
         </tr>
       {% else %}
-        <tr class="empty"><td colspan="{{ 4 if person else 5 }}" class="muted">
+        <tr class="empty"><td colspan="5" class="muted">
           {% if q %}No tunes match that search.
           {% elif scope == 'mine' %}You have not submitted any tunes yet.
           {% elif person %}{{ person.name }} has no approved tunes yet.
@@ -102,7 +109,7 @@
     </table>
   </div>
   <div class="row" style="justify-content:space-between">
-    <p class="hint">{% if scope == 'mine' %}Your pending tunes show here until a moderator reviews them.{% endif %}</p>
+    <p class="hint">{% if scope == 'mine' %}Your pending tunes show here until a moderator reviews them.{% else %}Sorting by rating uses the travel tune's rating.{% endif %}</p>
     {{ ui.pager(pager) }}
   </div>
   <span hidden id="libCount">{{ pager.total }} {{ 'tune' if pager.total == 1 else 'tunes' }}{% if q %} found{% endif %}</span>

@@ -1,6 +1,7 @@
 """Repositories: every query lives here. They return model objects to the service layer,
 which turns them into plain data before anything reaches the web layer."""
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, not_, or_, select
+from sqlalchemy.orm import aliased
 
 from .models import (ROLES, Permission, Rating, Role, RoleAudit, Track, User, UserRole, role_permissions,
                      utcnow)
@@ -98,14 +99,46 @@ class TrackRepo:
         """Locks the row so concurrent votes keep rating_sum and rating_count in step."""
         return self.s.scalar(select(Track).where(Track.id == track_id).with_for_update())
 
-    def by_hex(self, hex_text):
-        return self.s.scalar(select(Track).where(Track.hex == hex_text))
+    def with_hex(self, hex_text, kind, status=None):
+        """Every tune of this kind with these notes (the same notes may be stored more than once)."""
+        stmt = select(Track).where(Track.hex == hex_text, Track.kind == kind)
+        if status:
+            stmt = stmt.where(Track.status == status)
+        return self.s.scalars(stmt.order_by(Track.id)).all()
 
-    def add(self, user_id, title, hex_text, byte_len):
+    def activations(self, travel_id, status=None):
+        """The activation songs linked to a travel tune, oldest first."""
+        stmt = select(Track).where(Track.travel_id == travel_id)
+        if status:
+            stmt = stmt.where(Track.status == status)
+        return self.s.scalars(stmt.order_by(Track.id)).all()
+
+    def partner(self, travel_id):
+        """A travel tune's approved activation song, if it has one."""
+        return self.s.scalar(select(Track).where(Track.travel_id == travel_id, Track.status == "approved")
+                             .order_by(Track.id).limit(1))
+
+    def by_user(self, user_id):
+        return self.s.scalars(select(Track).where(Track.user_id == user_id).order_by(Track.id)).all()
+
+    def all_with(self, status=None, reviewed=False):
+        stmt = select(Track)
+        if status:
+            stmt = stmt.where(Track.status == status)
+        if reviewed:
+            stmt = stmt.where(Track.status != "pending", Track.reviewed_at.is_not(None))
+        return self.s.scalars(stmt.order_by(Track.id)).all()
+
+    def add(self, user_id, title, hex_text, byte_len, kind="travel", travel_id=None, created_at=None):
         t = Track(user_id=user_id, title=title, hex=hex_text, byte_len=byte_len, status="pending",
-                  rating_sum=0, rating_count=0)
+                  rating_sum=0, rating_count=0, kind=kind, travel_id=travel_id)
+        if created_at is not None:
+            t.created_at = created_at
         self.s.add(t)
         return t
+
+    def set_title(self, track, title):
+        track.title = title
 
     def delete(self, track):
         self.s.delete(track)
@@ -132,6 +165,19 @@ class TrackRepo:
             stmt = stmt.where(Track.status == status)
         if user_id is not None:
             stmt = stmt.where(Track.user_id == user_id)
+        if since is not None:
+            stmt = stmt.where(Track.created_at > since)
+        return self.s.scalar(stmt)
+
+    def count_submissions(self, user_id, status=None, since=None):
+        """Like count, but a travel tune and the activation song sent with it (same author, same
+        moment) count once."""
+        tr = aliased(Track)
+        stmt = (select(func.count()).select_from(Track).outerjoin(tr, tr.id == Track.travel_id)
+                .where(Track.user_id == user_id,
+                       not_(and_(Track.kind == "activation", tr.user_id == user_id, tr.created_at == Track.created_at))))
+        if status:
+            stmt = stmt.where(Track.status == status)
         if since is not None:
             stmt = stmt.where(Track.created_at > since)
         return self.s.scalar(stmt)
@@ -170,6 +216,34 @@ class TrackRepo:
         total = self.s.scalar(select(func.count()).select_from(base.subquery()))
         rows = self.s.scalars(base.order_by(*by).limit(limit).offset(offset)).all()
         return rows, total
+
+    def sets(self, *, user_id=None, q="", order="new", limit=25, offset=0, prior=(3, 5)):
+        """Approved travel tunes, each with its approved activation song (or None): the library's
+        rows. Returns ([(travel, activation)], total). Both parts of a set have the same author, so
+        `user_id` and `q` (the title or the author's name) look at the travel tune. The order is by
+        the travel tune (its date or its ratings)."""
+        act = aliased(Track)
+        stmt = (select(Track, act).join(User, User.id == Track.user_id)
+                .outerjoin(act, and_(act.travel_id == Track.id, act.status == "approved"))
+                .where(Track.kind == "travel", Track.status == "approved"))
+        if user_id is not None:
+            stmt = stmt.where(Track.user_id == user_id)
+        if q:
+            like = _like(q)
+            stmt = stmt.where(or_(Track.title.ilike(like, escape="\\"), User.display_name.ilike(like, escape="\\")))
+        if order == "top":
+            mean, weight = prior
+            score = (Track.rating_sum + mean * weight) * 1.0 / (Track.rating_count + weight)
+            by = (score.desc(), Track.rating_count.desc(), Track.id.desc())
+        elif order == "most":
+            by = (Track.rating_count.desc(), Track.id.desc())
+        elif order == "old":
+            by = (Track.created_at.asc(), Track.id.asc())
+        else:
+            by = (Track.created_at.desc(), Track.id.desc())
+        total = self.s.scalar(select(func.count()).select_from(stmt.subquery()))
+        rows = self.s.execute(stmt.order_by(*by).limit(limit).offset(offset)).all()
+        return [(t, a) for t, a in rows], total
 
 
 class RatingRepo:

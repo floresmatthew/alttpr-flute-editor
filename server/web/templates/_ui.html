@@ -14,7 +14,7 @@
 
 {# Play/pause button. site.js swaps the icon while it plays; without JavaScript it stays hidden. #}
 {% macro play_button(t, big=false) %}
-<button type="button" class="play{% if big %} big{% endif %}" data-play="{{ t.hex }}" data-title="{{ t.title }}" aria-label="Play {{ t.title }}" data-needs-js hidden><svg width="{{ 18 if big else 12 }}" height="{{ 18 if big else 12 }}" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z"/></svg></button>
+<button type="button" class="play{% if big %} big{% endif %}" data-play="{{ t.hex }}" data-title="{{ t.title }}" aria-label="Play {{ t.title }}{% if t.kind == 'activation' %}, weathervane tune{% endif %}" data-needs-js hidden><svg width="{{ 18 if big else 12 }}" height="{{ 18 if big else 12 }}" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7-4.5z"/></svg></button>
 {% endmacro %}
 
 {# Rating block: five stars plus the average. Each star gets --f, how much of it is filled.

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Flute hex format{% endblock %}
 {% block head %}
-<meta name="description" content="How the bytes of the A Link to the Past flute sound effect are laid out: header, lengths, volumes, pitches and the end byte, with a worked example, a pitch table, the reverb and how to patch a ROM by hand.">
+<meta name="description" content="How the bytes of the A Link to the Past flute sound effect are laid out: header, lengths, volumes, pitches and the end byte, with a worked example, a pitch table, the reverb, the weathervane tune and its echo, and how to patch a ROM by hand.">
 <style>
 /* Page-specific pieces only; the page layout, colors and fonts come from site.css (.page, .prose). */
 .prose code{font:.9em var(--mono);background:var(--surface2);border:1px solid var(--line);border-radius:4px;padding:0 4px}
@@ -22,7 +22,7 @@
 <div class="page narrow">
 <main class="prose">
   <h1 class="page-title">Flute hex format</h1>
-  <p>A flute tune is a short run of bytes in the ROM. This page explains each byte, so you can read a tune or write one by hand.</p>
+  <p>A flute tune is a short run of bytes in the ROM. This page explains each byte, so you can read a tune or write one by hand. There are two tunes: the <strong>travel tune</strong>, played every time you play the flute to fly, and the <a href="#activation">weathervane tune</a> (the flute activation song), played once. Both use the same format.</p>
 
 <h2>At a glance</h2>
 <div class="card">
@@ -51,7 +51,7 @@
 <tr><td>Length only</td><td>2</td><td><span class="b len">60</span><span class="b note">B4</span></td></tr>
 <tr><td>Volume, or the first note (the length is written again)</td><td>3</td><td><span class="b len">08</span><span class="b vol">3C</span><span class="b note">AB</span></td></tr>
 </tbody></table></div>
-<p>A tune can be up to {{ tune_rules.max_bytes }} bytes: 2 for the header, 1 for the end and up to {{ tune_rules.max_bytes - 3 }} for notes. A tune of {{ tune_rules.reverb_max_tune }} bytes or fewer also keeps the flute's <a href="#reverb">reverb</a>.</p>
+<p>A travel tune can be up to {{ tune_rules.max_bytes }} bytes: 2 for the header, 1 for the end and up to {{ tune_rules.max_bytes - 3 }} for notes. A tune of {{ tune_rules.reverb_max_tune }} bytes or fewer also keeps the flute's <a href="#reverb">reverb</a>.</p>
 
 <h2>Note lengths</h2>
 <p>The original tune is five 16th notes and a dotted half, which makes 8 ticks a 16th note. The editor names lengths that way:</p>
@@ -130,12 +130,30 @@
 <li><strong>Note gaps:</strong> the engine releases every note 2 ticks before its length ends, so even a tie may leave a short gap.</li>
 </ul>
 
+<h2 id="activation">The weathervane tune</h2>
+<p>The first time you play the flute at the weathervane in Kakariko Village, the bird is set free to a longer tune: sound effect <code>$17</code> of the first sound-effect bank. It is optional here: a tune with no weathervane tune leaves the game's own one as it is.</p>
+<ul>
+<li><strong>Where:</strong> <code>0xD0FD4</code>, up to {{ tune_rules.activation_max_bytes }} bytes (ending at <code>0x{{ '%X'|format(0xD0FD4 + tune_rules.activation_max_bytes - 1) }}</code>). The game's own is exactly {{ tune_rules.activation_max_bytes }} bytes: 44 notes, about 11.5 seconds.</li>
+<li><strong>Format:</strong> the same bytes as the travel tune, with one more rule: the first length can be at most {{ tune_rules.first_note_max }} ticks, so the echo's first note still fits.</li>
+</ul>
+<h3>Its echo</h3>
+<p>Like the travel tune's reverb, the weathervane tune plays with a second sound on another channel: its echo, sound effect <code>$18</code>, at <code>0xD0F93</code>, right before it (up to {{ tune_rules.activation_max_bytes + 1 }} bytes). You never write the echo yourself; Patch and IPS patches build it from the tune:</p>
+<ul>
+<li><strong>Delay:</strong> its first note is {{ tune_rules.echo_delay }} ticks longer, so everything after it plays {{ tune_rules.echo_delay }} ticks behind the song. A first note of 90 ticks becomes 98. If the next notes go on at the first length, the echo sets that length again, which costs one byte.</li>
+<li><strong>Volumes:</strong> half the song's, rounded up. A rest stays silent.</li>
+<li><strong>The end:</strong> the last note is {{ tune_rules.echo_delay }} ticks shorter, so the two end together (when that fits: a last note of {{ tune_rules.echo_delay }} ticks or less is left as it is).</li>
+</ul>
+<pre>song   E0 0D 0E 3C AB    B0 B2 B7 B2 66 B4 &hellip; 0E B5 B2 AF 78 B0 00
+echo   E0 0D <b>16 1E</b> AB <b>0E</b> B0 B2 B7 B2 66 B4 &hellip; 0E B5 B2 AF <b>70</b> B0 00</pre>
+<p>Built from the game's own song, these rules give the game's own echo, byte for byte. The editor plays the song alone, without the echo.</p>
+
 <h2>Patching by hand</h2>
 <p>With a hex editor and a copy of your ROM:</p>
 <ul>
-<li><strong>Tune:</strong> write its bytes at <code>0xD1750</code>. It can be up to {{ tune_rules.max_bytes }} bytes, ending at <code>0xD177C</code>.</li>
+<li><strong>Travel tune:</strong> write its bytes at <code>0xD1750</code>. It can be up to {{ tune_rules.max_bytes }} bytes, ending at <code>0xD177C</code>.</li>
 <li><strong>Tune of {{ tune_rules.reverb_max_tune }} bytes or fewer:</strong> write the reverb, built as described below, at <code>0xD1765</code>, and set <code>0xD0C60</code> to <code>$3E</code>.</li>
 <li><strong>Longer tune:</strong> set <code>0xD0C60</code> to <code>$00</code>. There is no reverb, since the tune uses its space.</li>
+<li><strong>Weathervane tune (optional):</strong> write it at <code>0xD0FD4</code> and its <a href="#activation">echo</a> at <code>0xD0F93</code>. Check first that <code>0xD0B9C</code> holds <code>$24 $1C</code>, <code>0xD0B9E</code> holds <code>$E3 $1B</code> and <code>0xD0BC6</code> holds <code>$18</code>.</li>
 <li><strong>Copier header:</strong> if the file has a 512-byte header, add <code>0x200</code> to every offset.</li>
 <li><strong>Check first:</strong> <code>0xD0BF4</code> should hold <code>$A0 $23</code>, <code>0xD0C4A</code> should hold <code>$B5 $23</code>, and <code>0xD0C60</code> should hold <code>$3E</code> or <code>$00</code>. If not, the ROM is a different version and the offsets above do not apply.</li>
 <li>A tune or reverb shorter than its slot leaves old bytes after its <code>$00</code>. They are never played.</li>

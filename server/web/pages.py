@@ -103,17 +103,24 @@ def index_alias():
 @bp.get("/")
 def editor():
     a = actor()
-    return render_template("editor.html", page="editor", lists=services().tracks.highlights(a),
-                           is_admin=bool(a and "admin" in a.roles))
+    return render_template("editor.html", page="editor", lists=services().tracks.highlights(a))
 
 
 @bp.post("/submit")
 def submit():
-    title, hx = request.form.get("title", ""), request.form.get("hex", "")
-    compact = "".join(hx.split())
-    attempt(lambda: services().tracks.submit(actor(), title, hx),
-            lambda t: 'Submitted "%s". A moderator will review it.' % t["title"])
-    return redirect(url_for("pages.editor", t=compact) if compact else url_for("pages.editor"))
+    """The editor's Submit without script: a travel tune and/or weathervane tune (see TrackService.submit)."""
+    f = request.form
+    title, hx, act = f.get("title", ""), f.get("hex", ""), f.get("activation", "")
+    travel_id = f.get("travel_id", type=int)
+    res = attempt(lambda: services().tracks.submit(actor(), title, hx or None, act or None, travel_id), submitted)
+    if res:
+        hx = res["travel"]["hex"]
+    args = {k: "".join(v.split()) for k, v in (("t", hx), ("a", act)) if v and v.strip()}
+    return redirect(url_for("pages.editor", **args))
+
+
+def submitted(s):
+    return 'Submitted "%s". A moderator will review it.' % s["title"]
 
 
 @bp.get("/tracks/<int:track_id>.ips")
@@ -133,7 +140,7 @@ def library():
     scope = "mine" if request.args.get("scope") == "mine" and a else "approved"
     page = page_number()
     res = services().tracks.list(a, scope, sort, q, PAGE_SIZE, (page - 1) * PAGE_SIZE)
-    return render_template("library.html", page="library", tracks=res["tracks"], pager=pager(res["total"], page),
+    return render_template("library.html", page="library", sets=res["sets"], pager=pager(res["total"], page),
                            q=q, sort=sort, scope=scope, here=request.full_path.rstrip("?"))
 
 
@@ -149,7 +156,7 @@ def user_page(username):
     sort = sort if sort in ("new", "top", "most") else "new"
     page = page_number()
     res = services().tracks.list(a, "user", sort, q, PAGE_SIZE, (page - 1) * PAGE_SIZE, user_id=person["id"])
-    return render_template("library.html", page="library", tracks=res["tracks"], pager=pager(res["total"], page),
+    return render_template("library.html", page="library", sets=res["sets"], pager=pager(res["total"], page),
                            q=q, sort=sort, scope="user", person=person, here=request.full_path.rstrip("?"))
 
 
@@ -193,8 +200,21 @@ def review():
     page = page_number()
     res = services().tracks.list(a, "pending" if tab == "pending" else "reviewed", "old",
                                  "", PAGE_SIZE, (page - 1) * PAGE_SIZE)
-    return render_template("review.html", page="review", tab=tab, tracks=res["tracks"],
+    return render_template("review.html", page="review", tab=tab, sets=res["sets"],
                            pager=pager(res["total"], page), here=request.full_path.rstrip("?"))
+
+
+@bp.post("/review/set")
+def decide_set():
+    """The review card's checklist: approve the ticked parts, or reject them."""
+    f = request.form
+    back = safe_next(f.get("next"), url_for("pages.review"))
+    decision = f.get("decision", "")
+    parts = f.getlist("part")
+    attempt(lambda: services().tracks.review_set(actor(), f.get("travel_id", type=int), f.get("activation_id", type=int),
+                                                 decision, parts),
+            lambda s: '%s "%s".' % ("Approved" if decision == "approve" else "Rejected", s["title"]))
+    return redirect(back)
 
 
 @bp.post("/review/<int:track_id>/<decision>")
