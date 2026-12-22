@@ -79,7 +79,7 @@
           </th>
           <td class="c-part c-travel">{{ part(t, 'Travel tune') }}</td>
           <td class="c-part c-act">{% if a %}{{ part(a, 'Weathervane tune') }}{% else %}<span class="plabel">Weathervane tune</span><span class="small muted">None</span>{% endif %}</td>
-          <td class="c-date"><time datetime="{{ t.created }}" title="{{ t.created }}">{{ t.created|days_ago }}</time></td>
+          {% set added = t.reviewed or t.created %}<td class="c-date"><time datetime="{{ added }}" title="Approved {{ added }}">{{ added|days_ago }}</time></td>
           <td class="c-acts">
             <div class="acts">
               {% if t.status == 'approved' %}<a class="btn sm" href="/tracks/{{ t.id }}.ips" title="IPS patch for an unheadered US ROM{{ ': the travel tune and weathervane tune' if a and a.status == 'approved' else '' }}">IPS patch</a>{% endif %}

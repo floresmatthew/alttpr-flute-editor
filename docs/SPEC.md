@@ -296,7 +296,7 @@ Every non-GET request must send `X-Requested-With: fetch`.
 - **Search and sort:** the list updates shortly after typing stops (300 ms), and at once when Sort changes, without a page reload; the address follows along. There is no Search button. Without JavaScript, Enter in the box sends the form, and a `<noscript>` Search button appears.
 - **Clear search:** shown while a search is active.
 - **Columns:** Tune (the title, a link to the editor with both parts) · Travel tune (play, stars, "by X" under) · Weathervane tune (the same, or "None") · Added · actions. Each "by" links to that person's page. Sorting by rating uses the travel tune's rating.
-- **Rows:** the date reads "3 days ago", with the date as a tooltip. The actions are IPS patch (both parts) and Copy link. A "…" menu holds Edit tune (it opens the editor already editing, via `/?t=<hex>&a=<hex>&edit=1`), Delete weathervane tune and Delete tune, each shown only to people allowed to use it.
+- **Rows:** the Added date is when the tune was approved (its submission date for rows from before reviews were dated); it reads "3 days ago", with the date as a tooltip. "Newest" and the home page's New tunes sort by it too. The actions are IPS patch (both parts) and Copy link. A "…" menu holds Edit tune (it opens the editor already editing, via `/?t=<hex>&a=<hex>&edit=1`), Delete weathervane tune and Delete tune, each shown only to people allowed to use it.
 - **Phones:** each tune is a card: the title and date, then a labelled line for each part.
 
 **Search:** `q` matches the title or the author, case-insensitive, with `%` and `_` escaped.

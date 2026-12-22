@@ -16,7 +16,7 @@
         {{ ui.play_button(t) }}
         <div class="info">
           <a class="tune-title" href="/?t={{ t.compact }}{% if a %}&amp;a={{ a.compact }}{% endif %}" data-load-hex="{{ t.hex }}" data-load-act="{{ a.hex if a else '' }}" data-title="{{ t.title }}">{{ t.title }}</a>
-          <span class="meta">by {{ t.author }}{% if a %} · <span class="nowrap" title="Has a weathervane tune">+ weathervane</span>{% endif %}{% if key == 'new' %} · <span class="nowrap">{{ t.created }}</span>{% endif %}</span>
+          <span class="meta">by {{ t.author }}{% if a %} · <span class="nowrap" title="Has a weathervane tune">+ weathervane</span>{% endif %}{% if key == 'new' %} · <span class="nowrap">{{ t.reviewed or t.created }}</span>{% endif %}</span>
         </div>
         {% if key == 'top' %}<span class="score small nowrap">{% if t.ratings %}★ {{ '%.1f'|format(t.rating) }}{% else %}–{% endif %}</span>{% endif %}
       </div>

@@ -939,3 +939,16 @@ def test_page_titles_start_with_the_site_name(world):
     assert "<title>LttP Flute Library</title>" in c.get("/").get_data(as_text=True)
     assert "<title>LttP Flute Library · About</title>" in c.get("/about").get_data(as_text=True)
     assert "<title>LttP Flute Library · Release notes</title>" in c.get("/release-notes").get_data(as_text=True)
+
+
+def test_newest_means_most_recently_approved(world):
+    _, client = world
+    alice, admin = client("alice"), client("admin")
+    first = submit(alice, "Sent first", "E0 0D 08 46 AB 00").get_json()["travel"]["id"]
+    second = submit(alice, "Sent second", "E0 0D 08 46 B0 00").get_json()["travel"]["id"]
+    approve(admin, second, first)                                   # the first one sent is approved last
+    titles = lambda sort: [x["title"] for x in client().get("/api/tracks?sort=" + sort).get_json()["sets"]]
+    assert titles("new") == ["Sent first", "Sent second"]
+    assert titles("old") == ["Sent second", "Sent first"]
+    page = client().get("/library").get_data(as_text=True)
+    assert page.index("Sent first") < page.index("Sent second") and 'title="Approved ' in page

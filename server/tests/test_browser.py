@@ -597,3 +597,17 @@ def test_the_review_card_is_a_checklist(open_as):
     lib = open_as().request.get("/api/tracks?q=quarter").json()["sets"][0]
     assert lib["travel"]["author"] == "Bob" and lib["activation"]["author"] == "Bob"
 
+
+
+def test_the_menu_on_the_last_row_is_not_cut_off(open_as):
+    page = open_as("alice")
+    page.goto("/library?sort=old")
+    row = page.locator("tbody tr").last
+    row.locator("details.more summary").click()
+    item = row.locator(".menu a, .menu button").last
+    item.wait_for()
+    item.scroll_into_view_if_needed()
+    b = item.bounding_box()
+    hit = page.evaluate("([x, y]) => document.elementFromPoint(x, y).closest('.menu') !== null",
+                        [b["x"] + b["width"] / 2, b["y"] + b["height"] - 4])
+    assert hit, "the last menu item is hidden"                  # it is on top, not clipped by the table

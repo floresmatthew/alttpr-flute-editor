@@ -221,7 +221,8 @@ class TrackRepo:
         """Approved travel tunes, each with its approved activation song (or None): the library's
         rows. Returns ([(travel, activation)], total). Both parts of a set have the same author, so
         `user_id` and `q` (the title or the author's name) look at the travel tune. The order is by
-        the travel tune (its date or its ratings)."""
+        the travel tune: when it was approved (rows from before reviews were dated fall back to
+        when it was submitted), or its ratings."""
         act = aliased(Track)
         stmt = (select(Track, act).join(User, User.id == Track.user_id)
                 .outerjoin(act, and_(act.travel_id == Track.id, act.status == "approved"))
@@ -238,9 +239,9 @@ class TrackRepo:
         elif order == "most":
             by = (Track.rating_count.desc(), Track.id.desc())
         elif order == "old":
-            by = (Track.created_at.asc(), Track.id.asc())
+            by = (func.coalesce(Track.reviewed_at, Track.created_at).asc(), Track.id.asc())
         else:
-            by = (Track.created_at.desc(), Track.id.desc())
+            by = (func.coalesce(Track.reviewed_at, Track.created_at).desc(), Track.id.desc())
         total = self.s.scalar(select(func.count()).select_from(stmt.subquery()))
         rows = self.s.execute(stmt.order_by(*by).limit(limit).offset(offset)).all()
         return [(t, a) for t, a in rows], total
